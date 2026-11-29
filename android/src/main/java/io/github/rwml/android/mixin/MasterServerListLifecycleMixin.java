@@ -8,9 +8,9 @@
 package io.github.rwml.android.mixin;
 
 import io.github.rwml.android.builtin.LobbyServerList;
-import kim.der.asm.api.annotation.AsmMixin;
-import kim.der.asm.api.annotation.AsmInject;
-import kim.der.asm.api.annotation.CallbackInfo;
+import kim.der.relaycn.asm.api.annotation.AsmMixin;
+import kim.der.relaycn.asm.api.annotation.AsmInject;
+import kim.der.relaycn.asm.api.annotation.CallbackInfo;
 
 /** 替换不受管理的线程和计时器，无需从 APK 读取 JVM Mixin 字节码。 */
 @AsmMixin("com/corrodinggames/rts/gameFramework/network/MasterServerConnector")

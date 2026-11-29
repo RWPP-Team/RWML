@@ -7,9 +7,9 @@
 
 package io.github.rwml.game;
 
-import kim.der.asm.api.annotation.AsmInject;
-import kim.der.asm.api.annotation.AsmMixin;
-import kim.der.asm.api.annotation.InjectionPoint;
+import kim.der.relaycn.asm.api.annotation.AsmInject;
+import kim.der.relaycn.asm.api.annotation.AsmMixin;
+import kim.der.relaycn.asm.api.annotation.InjectionPoint;
 
 /** 引擎重新加载自身翻译包时保留已选的界面语言。 */
 @AsmMixin("com/corrodinggames/rts/gameFramework/localization/LocaleEngine")

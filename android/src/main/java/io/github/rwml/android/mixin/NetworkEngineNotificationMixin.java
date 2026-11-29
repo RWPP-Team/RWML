@@ -13,8 +13,8 @@ import android.content.Intent;
 
 import io.github.rwml.android.HostLog;
 
-import kim.der.asm.api.annotation.AsmMixin;
-import kim.der.asm.api.annotation.Redirect;
+import kim.der.relaycn.asm.api.annotation.AsmMixin;
+import kim.der.relaycn.asm.api.annotation.Redirect;
 
 /**
  * 确保此应用运行所用的 Android 系统可以创建多人游戏通知。

@@ -12,9 +12,9 @@ import io.github.rwml.api.MixinBridge;
 import io.github.rwml.core.transform.ArchiveClassPatches;
 import io.github.rwml.core.transform.ClassFilePatchException;
 
-import kim.der.asm.AsmRegistry;
-import kim.der.asm.transformer.AsmProcessor;
-import kim.der.asm.transformer.AsmTransformException;
+import kim.der.relaycn.asm.AsmRegistry;
+import kim.der.relaycn.asm.transformer.AsmProcessor;
+import kim.der.relaycn.asm.transformer.AsmTransformException;
 
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
@@ -39,7 +39,7 @@ import java.util.jar.JarFile;
 public final class OfflineMixinBridge implements MixinBridge {
 
     /** 框架 mixin 标记注解的 JVM 描述符。 */
-    private static final String ASM_MIXIN_DESCRIPTOR = "Lkim/der/asm/api/annotation/AsmMixin;";
+    private static final String ASM_MIXIN_DESCRIPTOR = "Lkim/der/relaycn/asm/api/annotation/AsmMixin;";
 
     private volatile ClassLoader loader;
     private final java.util.Map<String, Path> owners = new java.util.concurrent.ConcurrentHashMap<>();

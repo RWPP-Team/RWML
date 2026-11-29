@@ -14,10 +14,10 @@ import io.github.rwml.game.ResourcePackAssets;
 
 import java.io.File;
 
-import kim.der.asm.api.annotation.AsmInject;
-import kim.der.asm.api.annotation.AsmMixin;
-import kim.der.asm.api.annotation.CallbackInfo;
-import kim.der.asm.api.annotation.InjectionPoint;
+import kim.der.relaycn.asm.api.annotation.AsmInject;
+import kim.der.relaycn.asm.api.annotation.AsmMixin;
+import kim.der.relaycn.asm.api.annotation.CallbackInfo;
+import kim.der.relaycn.asm.api.annotation.InjectionPoint;
 
 /**
  * 从资源包播放背景音乐。

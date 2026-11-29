@@ -13,10 +13,10 @@ import android.graphics.BitmapFactory;
 import io.github.rwml.android.HostLog;
 import io.github.rwml.android.ResourcePackResources;
 
-import kim.der.asm.api.annotation.AsmInject;
-import kim.der.asm.api.annotation.AsmMixin;
-import kim.der.asm.api.annotation.CallbackInfo;
-import kim.der.asm.api.annotation.InjectionPoint;
+import kim.der.relaycn.asm.api.annotation.AsmInject;
+import kim.der.relaycn.asm.api.annotation.AsmMixin;
+import kim.der.relaycn.asm.api.annotation.CallbackInfo;
+import kim.der.relaycn.asm.api.annotation.InjectionPoint;
 
 /**
  * 从资源包加载按资源 ID 索引的图片。

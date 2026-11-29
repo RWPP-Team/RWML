@@ -10,8 +10,8 @@ package io.github.rwml.android.mixin;
 import io.github.rwml.android.GameResources;
 import io.github.rwml.android.HostLog;
 
-import kim.der.asm.api.annotation.AsmMixin;
-import kim.der.asm.api.annotation.ModifyArg;
+import kim.der.relaycn.asm.api.annotation.AsmMixin;
+import kim.der.relaycn.asm.api.annotation.ModifyArg;
 
 /**
  * 从当前应用而非游戏归档构建时所用的 APK 中加载游戏图片。

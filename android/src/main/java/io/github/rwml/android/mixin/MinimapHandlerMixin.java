@@ -9,10 +9,10 @@ package io.github.rwml.android.mixin;
 
 import io.github.rwml.android.HostLog;
 
-import kim.der.asm.api.annotation.AsmMixin;
-import kim.der.asm.api.annotation.At;
-import kim.der.asm.api.annotation.InjectionPoint;
-import kim.der.asm.api.annotation.ModifyArg;
+import kim.der.relaycn.asm.api.annotation.AsmMixin;
+import kim.der.relaycn.asm.api.annotation.At;
+import kim.der.relaycn.asm.api.annotation.InjectionPoint;
+import kim.der.relaycn.asm.api.annotation.ModifyArg;
 
 /**
  * 确保引擎排队等待绘制的小地图点位不超出其所在数组范围。
