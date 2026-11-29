@@ -8,9 +8,16 @@
 package io.github.rwml.bootstrap;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -18,6 +25,31 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 重启时会将启动器的 JVM 参数传递给子进程，因此需要确保被移除的参数正确：转发 {@code -cp} 会破坏类路径；移除第三方 agent 则会悄然改变游戏运行方式。
  */
 class RelauncherTest {
+
+    @Test
+    void buildsClassPathFromTheInstalledGameAndItsLibraries(@TempDir Path temp) throws IOException {
+        Path game = Files.createDirectory(temp.resolve("Game with spaces"));
+        Path gameJar = Files.createFile(game.resolve("game-lib.jar"));
+        Path libs = Files.createDirectory(game.resolve("libs"));
+        Path lwjgl = Files.createFile(libs.resolve("lwjgl.jar"));
+        Path slick = Files.createFile(libs.resolve("slick.JAR"));
+        Path nativeLibrary = Files.createFile(libs.resolve("native.dll"));
+        Path jarDirectory = Files.createDirectory(libs.resolve("directory.jar"));
+        Path nestedJar = Files.createFile(jarDirectory.resolve("nested.jar"));
+
+        List<String> command = Relauncher.buildCommand(new File(System.getProperty("java.home")),
+            gameJar.toFile(), true, new String[]{"-game-arg"});
+        int classPathOption = command.indexOf("-cp");
+        assertTrue(classPathOption > 0);
+        List<String> classPath = Arrays.asList(command.get(classPathOption + 1).split(File.pathSeparator));
+        assertEquals(gameJar.toString(), classPath.get(0));
+        assertTrue(classPath.contains(lwjgl.toString()));
+        assertTrue(classPath.contains(slick.toString()));
+        assertFalse(classPath.contains(nativeLibrary.toString()));
+        assertFalse(classPath.contains(jarDirectory.toString()));
+        assertFalse(classPath.contains(nestedJar.toString()));
+        assertEquals(Arrays.asList(GameEntry.MAIN, "-game-arg"), command.subList(classPathOption + 2, command.size()));
+    }
 
     @Test
     void dropsTheArgumentsTheBootstrapHasToOwn() {

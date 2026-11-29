@@ -18,14 +18,20 @@ package io.github.rwml.api.repository;
  * @param url        下载地址；相对地址按目录地址解析
  * @param sha256     归档的 SHA-256 摘要，十六进制，大小写不敏感
  * @param size       归档字节数；未知时为 0
+ * @param version    归档自己的版本；旧目录可以省略
  */
-public record ExtensionArtifact(String id, String platform, String url, String sha256, long size) {
+public record ExtensionArtifact(String id, String platform, String url, String sha256, long size, String version) {
+
+    public ExtensionArtifact(String id, String platform, String url, String sha256, long size) {
+        this(id, platform, url, sha256, size, "");
+    }
 
     public ExtensionArtifact {
         id = id == null ? "" : id.trim();
         platform = platform == null ? "" : platform.trim();
         url = url == null ? "" : url.trim();
         sha256 = sha256 == null ? "" : sha256.trim().toLowerCase(java.util.Locale.ROOT);
+        version = version == null ? "" : version.trim();
         if (size < 0) {
             throw new IllegalArgumentException("Artifact size cannot be negative");
         }
@@ -38,6 +44,6 @@ public record ExtensionArtifact(String id, String platform, String url, String s
 
     /** @return 是否带有安装所需的摘要与地址 */
     public boolean usable() {
-        return !url.isEmpty() && sha256.length() == 64 && size >= 0;
+        return !url.isEmpty() && sha256.matches("[0-9a-f]{64}");
     }
 }

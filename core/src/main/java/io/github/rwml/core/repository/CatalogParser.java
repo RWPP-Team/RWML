@@ -130,7 +130,8 @@ public final class CatalogParser {
             platform,
             resolve(source, url),
             sha256,
-            Json.integer(object.get("size"), 0L));
+            Json.integer(object.get("size"), 0L),
+            Json.string(object.get("version"), ""));
     }
 
     /** 相对地址按目录地址解析，使同一份 JSON 可以托管在任意预览域名下。 */

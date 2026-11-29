@@ -442,6 +442,7 @@ public final class AndroidBootstrap implements RwmlRuntime {
         record("preparing game assets");
         recordAll(AssetInstaller.install(context, GAME_GROUP, gameDirectory));
         List<Path> gameArchives = AssetInstaller.installed(gameDirectory);
+        selection.incompatible().forEach((id, reason) -> record("Skipped " + id + ": " + reason));
         List<ExtensionDescriptor> enabled = new ArrayList<>();
         for (ExtensionDescriptor descriptor : selection.enabled()) {
             if (!descriptor.isBuiltIn()) { enabled.add(descriptor); }

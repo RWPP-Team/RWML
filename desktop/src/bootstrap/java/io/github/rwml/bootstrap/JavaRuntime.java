@@ -100,9 +100,10 @@ public final class JavaRuntime {
     /**
      * @return 安装程序随附的 JRE；不存在或版本不足时返回 {@code null}
      */
-    private static File bundledHome(int required) {
+    static File bundledHome(int required) {
         for (File directory : gameDirectories()) {
             File runtime = new File(directory, "rwml-runtime");
+            if (!new File(runtime, "jre-version.txt").isFile()) { continue; }
             for (File candidate : new File[]{new File(runtime, "jdk-" + required), runtime}) {
                 if (versionOf(candidate) >= required) {
                     return candidate;

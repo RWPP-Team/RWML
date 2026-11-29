@@ -194,20 +194,16 @@ public final class ExtensionCatalogActivity extends Activity {
 
     private String badge(CatalogEntry entry) {
         ExtensionEntry current = installed.get(entry.id());
+        if (hasUpdate(entry)) { return messages.text("extensions.update"); }
         if (current == null) {
             return messages.text("extensions.notInstalled");
         }
-        int order = ExtensionVersion.compare(entry.version(), current.version());
-        return order > 0
-            ? messages.text("extensions.update") + " · " + current.version() + " → " + entry.version()
-            : messages.text("extensions.upToDate") + " · " + current.version();
+        return messages.text("extensions.upToDate") + " · " + current.version();
     }
 
     private String installLabel(CatalogEntry entry) {
-        ExtensionEntry current = installed.get(entry.id());
-        if (current == null) { return messages.text("extensions.install"); }
-        return ExtensionVersion.compare(entry.version(), current.version()) > 0
-            ? messages.text("extensions.update") : messages.text("extensions.reinstall");
+        if (hasUpdate(entry)) { return messages.text("extensions.update"); }
+        return messages.text(installed.containsKey(entry.id()) ? "extensions.reinstall" : "extensions.install");
     }
 
     private String statusText() {
@@ -410,15 +406,13 @@ public final class ExtensionCatalogActivity extends Activity {
     }
 
     private List<AvailableUpdate> availableUpdates() {
-        List<AvailableUpdate> updates = new ArrayList<>();
-        for (CatalogEntry entry : entries) {
-            ExtensionEntry current = installed.get(entry.id());
-            if (current == null || !entry.supports(platform())) { continue; }
-            if (ExtensionVersion.compare(entry.version(), current.version()) > 0) {
-                updates.add(new AvailableUpdate(entry.id(), current.version(), entry));
-            }
-        }
-        return updates;
+        return io.github.rwml.core.repository.RepositoryClient.availableUpdates(
+            entries, new ArrayList<>(installed.values()), platform());
+    }
+
+    private boolean hasUpdate(CatalogEntry entry) {
+        return !io.github.rwml.core.repository.RepositoryClient.availableUpdates(
+            List.of(entry), new ArrayList<>(installed.values()), platform()).isEmpty();
     }
 
     private String platform() {

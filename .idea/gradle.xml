@@ -13,6 +13,7 @@
             <option value="$PROJECT_DIR$/desktop" />
             <option value="$PROJECT_DIR$/example" />
             <option value="$PROJECT_DIR$/game-adapter" />
+            <option value="$PROJECT_DIR$/setup" />
           </set>
         </option>
         <option name="myGradleHome" value="" />

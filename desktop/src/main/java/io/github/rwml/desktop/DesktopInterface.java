@@ -19,10 +19,15 @@ import io.github.rwml.bootstrap.GameEntry;
 import io.github.rwml.game.GameUiBridge;
 import io.github.rwml.api.RwmlRuntime;
 import io.github.rwml.builtin.DesktopGameRulesShortcut;
+import kim.der.relaycn.asm.api.annotation.AsmInject;
+import kim.der.relaycn.asm.api.annotation.AsmMixin;
+import kim.der.relaycn.asm.api.annotation.InjectionPoint;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 桌面端启动游戏流程的实现。
@@ -50,6 +55,7 @@ public final class DesktopInterface {
     /** 附带字体系列名称的字体，界面可通过名称请求这些字体。 */
     private static final String FALLBACK_FONT = "font/DroidSansFallback.ttf";
     private static final String FALLBACK_FAMILY = "fallback";
+    private static final CountDownLatch ENGINE_READY = new CountDownLatch(1);
 
     private DesktopInterface() {
     }
@@ -82,6 +88,22 @@ public final class DesktopInterface {
         Class<?> launcher = Class.forName(GameEntry.GAME_MAIN);
         launcher.getMethod("main", String[].class)
             .invoke(null, (Object) context.arguments().toArray(new String[0]));
+        if (!ENGINE_READY.await(3, TimeUnit.MINUTES)) {
+            throw new IllegalStateException("The desktop game engine did not finish loading");
+        }
+    }
+
+    /** The game initializes on its Slick thread after MainLauncher.main has returned. */
+    @AsmMixin("com/corrodinggames/rts/java/MainLauncher")
+    public static final class EngineReadyMixin {
+        @AsmInject(method = "h()V", target = InjectionPoint.TAIL, require = 1)
+        public static void engineReady() {
+            DesktopInterface.signalEngineReady();
+        }
+    }
+
+    public static void signalEngineReady() {
+        ENGINE_READY.countDown();
     }
 
     /** @param libRocket 加载这些字体的界面引擎 */

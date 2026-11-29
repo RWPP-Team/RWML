@@ -9,11 +9,13 @@
 // Windows 安装程序。
 //
 // 安装程序本身是 .NET Framework 项目，这里只把它接入 Gradle 生命周期：
-//   :setup:prepareJre  下载并校验随安装程序发布的 JRE
-//   :setup:packageExe  读取 :packageGameJar 的输出，生成内含 JRE 的 setup/build/setup/rwml-setup.exe
-//   :setup:check       在临时目录验证定位、替换、幂等与恢复
+//   :setup:prepareJre    下载并校验可选的 JRE
+//   :setup:packageExe    读取 :packageGameJar 的输出，生成仅含宿主归档的 setup/build/setup/rwml-setup.exe
+//   :setup:packageFatExe 生成同时内嵌 JRE 的 setup/build/setup/rwml-setup-fat.exe
+//   :setup:check         在临时目录验证定位、替换、幂等与恢复
 //
 // 宿主归档与 JRE 通过 MSBuild 属性 GameLibPath、JrePath 传入，不复制到源码目录，也不写死任何路径。
+// JrePath 为空时安装程序不写入运行时，首次启动改为下载 Java 25。
 // ------------------------------------------------------------------------------------------------
 
 plugins {
@@ -26,9 +28,13 @@ version = rootProject.version
 val setupProject = layout.projectDirectory.dir("src/RwmlSetup")
 val checksProject = layout.projectDirectory.dir("tests/RwmlSetup.Checks")
 val installerDir = layout.buildDirectory.dir("setup")
+val slimDir = layout.buildDirectory.dir("setup-slim")
+val fatDir = layout.buildDirectory.dir("setup-fat")
 val checksOutput = layout.buildDirectory.dir("checks")
 val gameLib = rootProject.layout.buildDirectory.file("dist/game-lib.jar")
 val packageGameJar = rootProject.tasks.named("packageGameJar")
+val slimExe = installerDir.map { it.file("rwml-setup.exe") }
+val fatExe = installerDir.map { it.file("rwml-setup-fat.exe") }
 
 val versionText = version.toString()
 val dotnetBudget = 10L * 60L * 1000L
@@ -90,7 +96,7 @@ fun downloadFile(url: String, target: File) {
 
 val prepareJre = tasks.register("prepareJre") {
     group = "distribution"
-    description = "Downloads the JRE bundled into rwml-setup.exe and verifies its digest."
+    description = "Downloads the JRE that rwml-setup-fat.exe embeds and verifies its digest."
     inputs.file(jrePropertiesFile)
     outputs.file(jreArchive)
     // 每次都核对摘要，避免缓存了一个损坏的归档后继续打包。
@@ -159,15 +165,23 @@ val sourceFiles = fileTree(setupProject) {
     include("**/*.cs", "**/*.csproj", "**/*.manifest")
 }
 
+/**
+ * 每个变体独立的编译输出目录，避免复用上一次内嵌 JRE 的产物。
+ *
+ * 只覆盖 IntermediateOutputPath 与 OutputPath：默认的 obj/ 仍由 SDK 排除在编译项之外，
+ * 而这两个目录位于工程目录之外，因此不会被默认通配符拾取。
+ */
+fun variantObjective(name: String) = layout.buildDirectory.dir("output/$name/obj").get().asFile.absolutePath + "\\"
+fun variantBinary(name: String) = layout.buildDirectory.dir("output/$name/bin").get().asFile.absolutePath + "\\"
+
 val packageExe = tasks.register<Exec>("packageExe") {
     group = "distribution"
-    description = "Publishes a self-contained rwml-setup.exe with game-lib.jar and the JRE embedded."
-    dependsOn(packageGameJar, prepareJre)
+    description = "Publishes rwml-setup.exe with game-lib.jar embedded; the first launch downloads Java 25."
+    dependsOn(packageGameJar)
 
     inputs.files(sourceFiles)
     inputs.file(gameLib)
-    inputs.file(jreArchive)
-    outputs.dir(installerDir)
+    outputs.file(slimExe)
 
     workingDir = projectDir
     timeout.set(java.time.Duration.ofMillis(dotnetBudget))
@@ -177,14 +191,54 @@ val packageExe = tasks.register<Exec>("packageExe") {
     commandLine(
         "dotnet", "publish", setupProject.asFile.absolutePath,
         "-c", "Release",
-        "-o", installerDir.get().asFile.absolutePath,
+        "-o", slimDir.get().asFile.absolutePath,
         "-p:Version=$versionText",
         "-p:GameLibPath=${gameLib.get().asFile.absolutePath}",
-        "-p:JrePath=${jreArchive.get().asFile.absolutePath}",
+        "-p:IntermediateOutputPath=${variantObjective("slim")}",
+        "-p:OutputPath=${variantBinary("slim")}",
         "-p:DebugType=None",
         "-p:DebugSymbols=false",
         "--nologo"
     )
+
+    doLast {
+        slimDir.get().file("rwml-setup.exe").asFile.copyTo(slimExe.get().asFile, overwrite = true)
+    }
+}
+
+val packageFatExe = tasks.register<Exec>("packageFatExe") {
+    group = "distribution"
+    description = "Publishes rwml-setup-fat.exe with game-lib.jar and the JRE embedded."
+    dependsOn(packageGameJar, prepareJre)
+
+    inputs.files(sourceFiles)
+    inputs.file(gameLib)
+    inputs.file(jreArchive)
+    outputs.file(fatExe)
+
+    workingDir = projectDir
+    timeout.set(java.time.Duration.ofMillis(dotnetBudget))
+
+    doFirst { requireDotnet() }
+
+    commandLine(
+        "dotnet", "publish", setupProject.asFile.absolutePath,
+        "-c", "Release",
+        "-o", fatDir.get().asFile.absolutePath,
+        "-p:Version=$versionText",
+        "-p:AssemblyName=rwml-setup-fat",
+        "-p:GameLibPath=${gameLib.get().asFile.absolutePath}",
+        "-p:JrePath=${jreArchive.get().asFile.absolutePath}",
+        "-p:IntermediateOutputPath=${variantObjective("fat")}",
+        "-p:OutputPath=${variantBinary("fat")}",
+        "-p:DebugType=None",
+        "-p:DebugSymbols=false",
+        "--nologo"
+    )
+
+    doLast {
+        fatDir.get().file("rwml-setup-fat.exe").asFile.copyTo(fatExe.get().asFile, overwrite = true)
+    }
 }
 
 val buildChecks = tasks.register<Exec>("buildChecks") {
@@ -222,13 +276,17 @@ val checkSetup = tasks.register<Exec>("checkSetup") {
 }
 
 requireWindows(packageExe)
+requireWindows(packageFatExe)
 requireWindows(buildChecks)
 requireWindows(checkSetup)
 
+// 两个变体共用同一个 MSBuild 中间目录，按顺序执行以免同时写 obj。
+packageFatExe.configure { mustRunAfter(packageExe) }
+
 tasks.register("packageSetup") {
     group = "distribution"
-    description = "Builds the installer."
-    dependsOn(packageExe)
+    description = "Builds both installers: rwml-setup.exe and rwml-setup-fat.exe."
+    dependsOn(packageExe, packageFatExe)
 }
 
 tasks.named("check") {

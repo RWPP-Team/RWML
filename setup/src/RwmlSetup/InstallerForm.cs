@@ -151,13 +151,6 @@ namespace Rwml.Setup
         private void RunInstall()
         {
             var directory = pathBox.Text.Trim();
-            if (!GameLocator.IsGameDirectory(directory))
-            {
-                MessageBox.Show(this, "请选择包含 game-lib.jar 的游戏目录。", Text,
-                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
             Run("正在安装…", () =>
             {
                 var outcome = GameInstaller.Install(directory, AppendThreadSafe);

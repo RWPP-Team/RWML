@@ -11,8 +11,11 @@ import java.io.File;
 import java.lang.management.ManagementFactory;
 import java.security.CodeSource;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * 在指定 JVM 中重新启动游戏。
@@ -87,12 +90,40 @@ public final class Relauncher {
         }
         command.add("-D" + RELAUNCHED_PROPERTY + "=true");
         command.add("-cp");
-        command.add(System.getProperty("java.class.path", ""));
+        command.add(buildClassPath(ownJar));
         command.add(GameEntry.MAIN);
         for (String argument : args) {
             command.add(argument);
         }
         return command;
+    }
+
+    private static String buildClassPath(File ownJar) {
+        Set<String> entries = new LinkedHashSet<>();
+        File gameDirectory = new File(System.getProperty("user.dir", "."));
+        if (ownJar != null) {
+            File gameJar = ownJar.getAbsoluteFile();
+            entries.add(gameJar.getPath());
+            gameDirectory = gameJar.getParentFile();
+        }
+
+        // 保留外部启动器和开发环境的依赖。重启后的工作目录可能不同，因此使用绝对路径。
+        String inherited = System.getProperty("java.class.path", "");
+        if (ownJar == null || !inherited.isEmpty()) {
+            for (String entry : inherited.split(File.pathSeparator, -1)) {
+                entries.add(new File(entry.isEmpty() ? "." : entry).getAbsolutePath());
+            }
+        }
+
+        File[] libraries = new File(gameDirectory, "libs").listFiles(file ->
+            file.isFile() && file.getName().toLowerCase(Locale.ROOT).endsWith(".jar"));
+        if (libraries != null) {
+            Arrays.sort(libraries);
+            for (File library : libraries) {
+                entries.add(library.getAbsolutePath());
+            }
+        }
+        return String.join(File.pathSeparator, entries);
     }
 
     /**

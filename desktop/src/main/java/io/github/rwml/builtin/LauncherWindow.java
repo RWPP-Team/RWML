@@ -53,8 +53,9 @@ public final class LauncherWindow {
     private final JButton language = new JButton();
     private final JButton restart = new JButton();
     private final JButton exit = new JButton();
-    private final JLabel updateNotice = new JLabel();
+    private final JButton updateNotice = new JButton();
     private int pendingUpdates;
+    private int updateRequest;
     private boolean busy;
     private boolean failed;
 
@@ -83,14 +84,7 @@ public final class LauncherWindow {
         content.add(diagnostics, BorderLayout.CENTER);
         JPanel actions = new JPanel();
         updateNotice.setVisible(false);
-        updateNotice.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-        updateNotice.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override public void mouseClicked(java.awt.event.MouseEvent event) {
-                if (pendingUpdates > 0) {
-                    new ExtensionManagementWindow(window, host, true).setVisible(true);
-                }
-            }
-        });
+        updateNotice.addActionListener(event -> new ExtensionManagementWindow(window, host, true).setVisible(true));
         actions.add(updateNotice);
         for (JButton button : new JButton[]{start, extensions, language, restart, exit}) { actions.add(button); }
         content.add(actions, BorderLayout.SOUTH);
@@ -103,7 +97,7 @@ public final class LauncherWindow {
             catch (RuntimeException error) { error(error); }
         });
         AutoCloseable changes = host.services().hooks().subscribe(UiHooks.EXTENSIONS_CHANGED,
-            SwingUtilities::invokeLater, ignored -> labels());
+            SwingUtilities::invokeLater, ignored -> { labels(); checkRepositoryUpdates(); });
         AutoCloseable languages = host.services().hooks().subscribe(UiHooks.LANGUAGE_CHANGED,
             SwingUtilities::invokeLater, ignored -> labels());
         window.addWindowListener(new WindowAdapter() {
@@ -135,7 +129,8 @@ public final class LauncherWindow {
         if (!host.services().hasRepository()) {
             return;
         }
-        new Thread(() -> {
+        int request = ++updateRequest;
+        Thread check = new Thread(() -> {
             int count;
             try {
                 count = host.services().repository()
@@ -146,24 +141,26 @@ public final class LauncherWindow {
             }
             int pending = count;
             SwingUtilities.invokeLater(() -> {
-                pendingUpdates = pending;
-                if (!window.isDisplayable()) {
+                if (!window.isDisplayable() || request != updateRequest) {
                     return;
                 }
-                updateNotice.setText(messages.text("extensions.updatesAvailable", pending));
-                updateNotice.setVisible(pending > 0);
-                window.pack();
+                pendingUpdates = pending;
+                labels();
             });
-        }, "rwml-repository-check").start();
+        }, "rwml-repository-check");
+        check.setDaemon(true);
+        check.start();
     }
 
     /** 调用任何扩展代码前先创建引导流程；调用线程不会运行在 EDT 上。 */
     public static void launch(UiHost host, Startup startup) {
         boolean unresolved = host.services().extensions().versionSelectionRequired();
         if (GraphicsEnvironment.isHeadless() || (host.arguments().contains("--rwml-no-launcher") && !unresolved)) {
-            if (!unresolved) {
-                try { startup.run((percent, message) -> System.out.println("[rwml] " + percent + "% " + message)); }
-                catch (Exception failure) { failure.printStackTrace(System.err); }
+            if (unresolved) { throw new IllegalStateException("Select extension versions in the RWML launcher."); }
+            try {
+                startup.run((percent, message) -> System.out.println("[rwml] " + percent + "% " + message));
+            } catch (Exception failure) {
+                throw new IllegalStateException("RWML startup failed", failure);
             }
             return;
         }
@@ -221,6 +218,9 @@ public final class LauncherWindow {
         start.setText(messages.text("launcher.start"));
         start.setEnabled(!busy && !failed && !changed && !pending && startup != null);
         extensions.setText(messages.text("extensions.title"));
+        updateNotice.setText(messages.text("extensions.updatesAvailable", pendingUpdates));
+        updateNotice.setVisible(pendingUpdates > 0);
+        updateNotice.setEnabled(!busy);
         language.setText(messages.text("language.title"));
         restart.setText(messages.text("launcher.restart"));
         exit.setText(messages.text("launcher.exit"));
