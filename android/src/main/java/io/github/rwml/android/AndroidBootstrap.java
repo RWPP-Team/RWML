@@ -44,7 +44,7 @@ import io.github.rwml.core.LoadReport;
 import io.github.rwml.core.transform.ArchiveClassPatches;
 import io.github.rwml.game.LocaleUiMixin;
 
-import kim.der.asm.AsmRegistry;
+import kim.der.relaycn.asm.AsmRegistry;
 
 import java.io.BufferedOutputStream;
 import java.io.File;

@@ -6,7 +6,7 @@
  */
 package io.github.rwml.asm;
 
-import kim.der.asm.transformer.AsmProcessor;
+import kim.der.relaycn.asm.transformer.AsmProcessor;
 
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;

@@ -1,5 +1,5 @@
 [versions]
-asm-framework = "0.0.1"
+asm-framework = "0.0.2"
 kotlin = "2.4.20"
 coroutines = "1.11.0"
 serialization = "1.11.0"

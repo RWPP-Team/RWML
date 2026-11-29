@@ -14,10 +14,10 @@ import com.corrodinggames.rts.gameFramework.render.GraphicsEngine;
 
 import io.github.rwml.android.HostLog;
 
-import kim.der.asm.api.annotation.AsmMixin;
-import kim.der.asm.api.annotation.At;
-import kim.der.asm.api.annotation.InjectionPoint;
-import kim.der.asm.api.annotation.Redirect;
+import kim.der.relaycn.asm.api.annotation.AsmMixin;
+import kim.der.relaycn.asm.api.annotation.At;
+import kim.der.relaycn.asm.api.annotation.InjectionPoint;
+import kim.der.relaycn.asm.api.annotation.Redirect;
 
 /**
  * 将小地图待绘制点画成游戏 Android 版本所用的小方块。

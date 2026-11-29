@@ -9,8 +9,8 @@ package io.github.rwml.game;
 
 import java.io.File;
 
-import kim.der.asm.api.annotation.AsmMixin;
-import kim.der.asm.api.annotation.ModifyReturnValue;
+import kim.der.relaycn.asm.api.annotation.AsmMixin;
+import kim.der.relaycn.asm.api.annotation.ModifyReturnValue;
 
 /**
  * 让 libRocket 的纹理与文档路径先经过资源包。

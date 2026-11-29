@@ -39,7 +39,7 @@ public final class RwmlAgent {
     private static synchronized void install(Instrumentation inst) {
         if (!installed) {
             // 保留框架显式调用的 AsmCore.transform API，同时避免安装第二个转换器。
-            new kim.der.asm.agent.AsmBootstrap();
+            new kim.der.relaycn.asm.agent.AsmBootstrap();
             inst.addTransformer(new FailureAwareTransformer(MixinSupport.instance()::failed), true);
             installed = true;
         }
