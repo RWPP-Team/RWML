@@ -8,7 +8,7 @@
 package io.github.rwml.android;
 
 import io.github.rwml.android.mixin.MasterServerListLifecycleMixin;
-import kim.der.asm.AsmRegistry;
+import kim.der.relaycn.asm.AsmRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

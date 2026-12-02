@@ -9,7 +9,7 @@
 -keep class kotlin.** { *; }
 -keep class kotlinx.** { *; }
 -keep class io.github.rwml.** { *; }
--keep class kim.der.asm.** { *; }
+-keep class kim.der.relaycn.asm.** { *; }
 -keep class com.corrodinggames.rts.** { *; }
 -keepclassmembers class * implements io.github.rwml.api.Extension {
     public <init>();

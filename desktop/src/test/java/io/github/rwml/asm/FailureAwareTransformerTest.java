@@ -6,11 +6,11 @@
  */
 package io.github.rwml.asm;
 
-import kim.der.asm.AsmRegistry;
-import kim.der.asm.api.annotation.AsmInject;
-import kim.der.asm.api.annotation.AsmMixin;
-import kim.der.asm.api.annotation.At;
-import kim.der.asm.transformer.AsmTransformException;
+import kim.der.relaycn.asm.AsmRegistry;
+import kim.der.relaycn.asm.api.annotation.AsmInject;
+import kim.der.relaycn.asm.api.annotation.AsmMixin;
+import kim.der.relaycn.asm.api.annotation.At;
+import kim.der.relaycn.asm.transformer.AsmTransformException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassWriter;

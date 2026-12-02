@@ -12,10 +12,10 @@ import io.github.rwml.api.MixinBridge;
 import io.github.rwml.core.transform.ArchiveClassPatches;
 import io.github.rwml.core.transform.ClassFilePatchException;
 
-import kim.der.asm.AsmRegistry;
-import kim.der.asm.transformer.AsmTransformException;
-import kim.der.asm.agent.AsmBootstrap;
-import kim.der.asm.transformer.AsmProcessor;
+import kim.der.relaycn.asm.AsmRegistry;
+import kim.der.relaycn.asm.transformer.AsmTransformException;
+import kim.der.relaycn.asm.agent.AsmBootstrap;
+import kim.der.relaycn.asm.transformer.AsmProcessor;
 
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
@@ -51,7 +51,7 @@ import java.util.jar.JarFile;
 public final class MixinSupport implements MixinBridge {
 
     /** 框架 Mixin 标记注解的 JVM 内部描述符。 */
-    private static final String ASM_MIXIN_DESCRIPTOR = "Lkim/der/asm/api/annotation/AsmMixin;";
+    private static final String ASM_MIXIN_DESCRIPTOR = "Lkim/der/relaycn/asm/api/annotation/AsmMixin;";
 
     private static final MixinSupport INSTANCE = new MixinSupport();
 
@@ -285,7 +285,7 @@ public final class MixinSupport implements MixinBridge {
     @Override
     public void register(Class<?> mixin) throws ExtensionException {
         try {
-            kim.der.asm.AsmRegistry.register(mixin);
+            kim.der.relaycn.asm.AsmRegistry.register(mixin);
         } catch (Throwable t) {
             throw new ExtensionException("Mixin " + mixin.getName() + " could not be registered", t);
         }
@@ -326,7 +326,7 @@ public final class MixinSupport implements MixinBridge {
     private static boolean isAsmAgentInstalled() {
         if (RwmlAgent.instrumentation() != null) { return true; }
         try {
-            Class<?> core = Class.forName("kim.der.asm.agent.AsmCore");
+            Class<?> core = Class.forName("kim.der.relaycn.asm.agent.AsmCore");
             Field agentField = core.getDeclaredField("agent");
             agentField.setAccessible(true);
             return agentField.get(null) != null;

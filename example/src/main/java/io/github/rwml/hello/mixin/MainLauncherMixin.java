@@ -9,8 +9,8 @@ package io.github.rwml.hello.mixin;
 
 import com.corrodinggames.rts.java.MainLauncher;
 import io.github.rwml.api.Rwml;
-import kim.der.asm.api.annotation.AsmInject;
-import kim.der.asm.api.annotation.AsmMixin;
+import kim.der.relaycn.asm.api.annotation.AsmInject;
+import kim.der.relaycn.asm.api.annotation.AsmMixin;
 
 @AsmMixin("com/corrodinggames/rts/java/MainLauncher")
 public class MainLauncherMixin {

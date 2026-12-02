@@ -13,8 +13,8 @@ import android.media.SoundPool;
 import io.github.rwml.android.GameResources;
 import io.github.rwml.android.HostLog;
 
-import kim.der.asm.api.annotation.AsmMixin;
-import kim.der.asm.api.annotation.Redirect;
+import kim.der.relaycn.asm.api.annotation.AsmMixin;
+import kim.der.relaycn.asm.api.annotation.Redirect;
 
 /**
  * 从当前应用而非游戏归档构建时所用的 APK 中加载游戏音效。

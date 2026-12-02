@@ -156,7 +156,7 @@ final class ExtensionClassClosure {
             || name.startsWith("org.jetbrains.")
             || name.startsWith("org.objectweb.asm.")
             || name.startsWith("org.koin.")
-            || name.startsWith("kim.der.asm.")
+            || name.startsWith("kim.der.relaycn.asm.")
             || name.startsWith("io.github.rwml.");
     }
 

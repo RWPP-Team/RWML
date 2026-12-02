@@ -6,10 +6,10 @@
  */
 package io.github.rwml.android;
 
-import kim.der.asm.AsmRegistry;
-import kim.der.asm.api.annotation.AsmInject;
-import kim.der.asm.api.annotation.AsmMixin;
-import kim.der.asm.api.annotation.At;
+import kim.der.relaycn.asm.AsmRegistry;
+import kim.der.relaycn.asm.api.annotation.AsmInject;
+import kim.der.relaycn.asm.api.annotation.AsmMixin;
+import kim.der.relaycn.asm.api.annotation.At;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

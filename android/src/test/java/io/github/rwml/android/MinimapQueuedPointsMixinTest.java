@@ -7,7 +7,7 @@
 
 package io.github.rwml.android;
 
-import kim.der.asm.AsmRegistry;
+import kim.der.relaycn.asm.AsmRegistry;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;

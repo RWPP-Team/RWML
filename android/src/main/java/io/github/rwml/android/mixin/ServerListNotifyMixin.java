@@ -11,8 +11,8 @@ import io.github.rwml.android.HostLog;
 import io.github.rwml.api.Rwml;
 import io.github.rwml.api.ui.UiHooks;
 
-import kim.der.asm.api.annotation.AsmInject;
-import kim.der.asm.api.annotation.AsmMixin;
+import kim.der.relaycn.asm.api.annotation.AsmInject;
+import kim.der.relaycn.asm.api.annotation.AsmMixin;
 
 /**
  * 将引擎发出的“主服务器上的游戏列表已更改”通知转发到游戏大厅。

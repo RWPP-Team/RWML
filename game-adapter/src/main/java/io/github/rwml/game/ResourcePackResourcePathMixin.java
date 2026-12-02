@@ -9,8 +9,8 @@ package io.github.rwml.game;
 
 import java.io.File;
 
-import kim.der.asm.api.annotation.AsmMixin;
-import kim.der.asm.api.annotation.ModifyReturnValue;
+import kim.der.relaycn.asm.api.annotation.AsmMixin;
+import kim.der.relaycn.asm.api.annotation.ModifyReturnValue;
 
 /**
  * 让桌面版按资源 ID 加载的图片与音效先经过资源包。
