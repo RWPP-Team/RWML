@@ -47,10 +47,7 @@ namespace Rwml.Setup
             {
                 throw new InvalidOperationException("RWML 需要 64 位 Windows。");
             }
-            if (!GameLocator.IsGameDirectory(directory))
-            {
-                throw new InvalidOperationException("所选目录没有 game-lib.jar 或游戏可执行文件。");
-            }
+            GameLocator.VerifyInstallation(directory);
             EnsureGameStopped();
 
             var target = Path.Combine(directory, JarName);

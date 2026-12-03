@@ -24,6 +24,7 @@ public final class RwmlAgent {
 
     /** JVM {@code -javaagent} 入口点。 */
     public static void premain(String agentArgs, Instrumentation inst) {
+        if (!inst.isRedefineClassesSupported() || !inst.isRetransformClassesSupported()) { return; }
         instrumentation = inst;
         install(inst);
         markInstalled();

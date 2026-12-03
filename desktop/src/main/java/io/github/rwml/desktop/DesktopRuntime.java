@@ -176,19 +176,17 @@ public final class DesktopRuntime implements RwmlRuntime {
         try {
             loadExtensions(progress);
             UiFramework framework = manager.uiFramework();
-            if (framework == null || framework instanceof VanillaInterface) {
-                io.github.rwml.api.game.StageReport boot = gameBoot.start(progress);
-                if (!boot.isClean()) { throw new ExtensionException("Game preparation failed: " + boot.failed()); }
-            } else {
+            if (framework != null && !(framework instanceof VanillaInterface)) {
+                // Desktop frameworks may initialize services needed by their mixins before requesting
+                // the host's GameBoot. That boot waits for the native engine before returning.
                 try { framework.start(host); }
                 catch (Throwable failure) {
                     quarantine(manager.uiFrameworkExtensionId(), failure);
                     throw new ExtensionException("The extension interface failed to start", failure);
                 }
-                if (gameBoot.isStarted() && !gameBoot.start().isClean()) {
-                    throw new ExtensionException("Game preparation failed: " + gameBoot.start().failed());
-                }
             }
+            var boot = gameBoot.start(progress);
+            if (!boot.isClean()) { throw new ExtensionException("Game engine startup failed: " + boot.failed()); }
             if (manager.recoveryRequired()) { throw new ExtensionException("An extension failed; restart RWML to continue"); }
         } finally { starting = false; }
     }
@@ -204,6 +202,7 @@ public final class DesktopRuntime implements RwmlRuntime {
                 } catch (Exception error) { report("Cannot recover a failed mixin", error); }
             });
             MixinSupport.instance().register(LocaleUiMixin.class);
+            MixinSupport.instance().register(DesktopInterface.EngineReadyMixin.class);
             // 资源包重定向必须与界面 mixin 同时注册：两者都在游戏类加载之前生效，且资源包目录在加载阶段就已物化。
             registerResourcePackMixin();
             report = manager.loadAll(manager.discover(), progress);
@@ -218,6 +217,7 @@ public final class DesktopRuntime implements RwmlRuntime {
             throw manager.recoveryFailure("Extension preparation failed: " + report.failed());
         }
     }
+
 
     /**
      * 注册资源包重定向。

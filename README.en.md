@@ -22,16 +22,18 @@ RWML is a mixin extension loader for Rusted Warfare on desktop and Android. It l
 
 ## Installation
 
-Desktop builds use `rwml-setup.exe`. The installer locates the Steam game directory or accepts a manual path, keeps the original `game-lib.jar` as `game-lib.jar.original`, writes the RWML archive, and unpacks the bundled Java 25 runtime into `rwml-runtime`. The window offers a restore action for the backup.
+Desktop builds use `rwml-setup.exe`, with `rwml-setup-fat.exe` carrying Java 25. The installer locates the Steam game directory or accepts a manual path, keeps the original `game-lib.jar` as `game-lib.jar.original`, and writes the RWML archive. The variant with the runtime unpacks it into `rwml-runtime`; the one without fetches it on the first launch. The window offers a restore action for the backup.
 
 Android installs `android/build/outputs/apk/debug/android-debug.apk` and requires Android 8.0 (API 26) or newer.
 
 > [!IMPORTANT]
-> The installer modifies the game's `game-lib.jar` and installs a Java 25 runtime beside it. Replacing only `game-lib.jar` still requires network access on the first run.
+> The installer modifies the game's `game-lib.jar`. `rwml-setup-fat.exe` also carries a Java 25 runtime; `rwml-setup.exe` and a bare `game-lib.jar` replacement fetch the runtime on the first run.
 
 ## Usage
 
 Extensions live in `extensions/` beside the game directory, or in `/storage/emulated/0/rustedWarfare/extensions` on Android. The launcher imports archives, shows dependencies, and enables or disables extensions. Removing an extension keeps its data.
+
+The launcher checks for extension updates in the background and links to the catalog when updates are available. Anvil mappings are applied at build time, and the mapped game archive ships with RWML. The launcher uses this archive when starting the game.
 
 Restart from the launcher after changing extensions. On desktop, `--rwml-no-launcher` starts the game directly and `--rwml-manager` opens extension management on its own.
 

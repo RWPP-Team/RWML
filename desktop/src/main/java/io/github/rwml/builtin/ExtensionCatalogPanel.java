@@ -256,12 +256,10 @@ final class ExtensionCatalogPanel extends JPanel {
         String label = messages.text("extensions.install");
         boolean actionable = false;
         if (supported) {
-            ExtensionEntry current = installed.get(entry.id());
-            int order = current == null ? 1 : ExtensionVersion.compare(entry.version(), current.version());
             actionable = entry.supports(repositoryPlatform()) && !entry.artifactsFor(repositoryPlatform()).isEmpty();
-            if (order > 0) {
-                label = messages.text(current == null ? "extensions.install" : "extensions.update");
-            } else {
+            if (hasUpdate(entry)) {
+                label = messages.text("extensions.update");
+            } else if (installed.containsKey(entry.id())) {
                 label = messages.text("extensions.reinstall");
             }
         }
@@ -281,13 +279,12 @@ final class ExtensionCatalogPanel extends JPanel {
     private String cell(CatalogEntry entry) {
         ExtensionEntry current = installed.get(entry.id());
         String badge;
-        if (current == null) {
+        if (hasUpdate(entry)) {
+            badge = messages.text("extensions.update");
+        } else if (current == null) {
             badge = messages.text("extensions.notInstalled");
         } else {
-            int order = ExtensionVersion.compare(entry.version(), current.version());
-            badge = order > 0
-                ? messages.text("extensions.update") + " · " + current.version() + " → " + entry.version()
-                : messages.text("extensions.upToDate") + " · " + current.version();
+            badge = messages.text("extensions.upToDate") + " · " + current.version();
         }
         String summary = entry.summary().isEmpty() ? "" : "<br><small>"
             + escape(entry.summary()) + "</small>";
@@ -356,21 +353,13 @@ final class ExtensionCatalogPanel extends JPanel {
     }
 
     private List<AvailableUpdate> availableUpdates() {
-        if (!services.hasRepository()) {
-            return List.of();
-        }
-        Map<String, ExtensionEntry> current = new LinkedHashMap<>(installed);
-        List<AvailableUpdate> updates = new ArrayList<>();
-        for (CatalogEntry entry : catalog == null ? List.<CatalogEntry>of() : catalog.entries()) {
-            ExtensionEntry installedEntry = current.get(entry.id());
-            if (installedEntry == null || !entry.supports(repositoryPlatform())) {
-                continue;
-            }
-            if (ExtensionVersion.compare(entry.version(), installedEntry.version()) > 0) {
-                updates.add(new AvailableUpdate(entry.id(), installedEntry.version(), entry));
-            }
-        }
-        return updates;
+        return services.hasRepository() ? io.github.rwml.core.repository.RepositoryClient.availableUpdates(
+            catalog == null ? List.of() : catalog.entries(), new ArrayList<>(installed.values()), repositoryPlatform()) : List.of();
+    }
+
+    private boolean hasUpdate(CatalogEntry entry) {
+        return !io.github.rwml.core.repository.RepositoryClient.availableUpdates(
+            List.of(entry), new ArrayList<>(installed.values()), repositoryPlatform()).isEmpty();
     }
 
     private void load(boolean force) {

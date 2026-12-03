@@ -239,7 +239,7 @@ androidComponents {
 @CacheableTask
 abstract class StageAndroidAssetsTask : DefaultTask() {
 
-    /** 要暂存的游戏类（如果已生成）。这是文件集合，因此缺少 JAR 不算错误：应用仍可在没有游戏类的情况下运行。 */
+    /** 构建时映射完成、随 APK 分发的游戏归档。 */
     @get:InputFiles
     @get:Optional
     @get:PathSensitive(PathSensitivity.RELATIVE)

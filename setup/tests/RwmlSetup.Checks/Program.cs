@@ -23,6 +23,25 @@ namespace Rwml.Setup.Checks
                 WritePlainJar(Path.Combine(fixture, "game-lib.jar"));
                 var originalHash = Hash(Path.Combine(fixture, "game-lib.jar"));
 
+                try
+                {
+                    GameInstaller.Install(fixture, Console.WriteLine);
+                    Console.WriteLine("FAIL installation accepted a missing libs directory");
+                    failures++;
+                }
+                catch (InvalidOperationException error) when (error.Message.Contains("libs/"))
+                {
+                    if (Hash(Path.Combine(fixture, "game-lib.jar")) != originalHash
+                        || File.Exists(Path.Combine(fixture, "game-lib.jar.original")))
+                    {
+                        Console.WriteLine("FAIL preflight modified the installation");
+                        failures++;
+                    }
+                }
+                var libs = Directory.CreateDirectory(Path.Combine(fixture, "libs")).FullName;
+                File.WriteAllText(Path.Combine(libs, "lwjgl.jar"), "stub");
+                File.WriteAllText(Path.Combine(libs, "slick.jar"), "stub");
+
                 var outcome = GameInstaller.Install(fixture, Console.WriteLine);
                 if (!outcome.OriginalBackedUp)
                 {

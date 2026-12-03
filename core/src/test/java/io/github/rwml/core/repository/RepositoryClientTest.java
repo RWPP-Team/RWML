@@ -82,6 +82,27 @@ class RepositoryClientTest {
     }
 
     @Test
+    void updatesUsesEachArtifactsVersionWithinTheRelease() throws Exception {
+        RepositoryClient repository = repository("""
+            {"extensions": [{
+              "id": "io.example.client", "version": "2.0.0", "artifacts": [
+                {"id": "io.example.client", "platform": "jvm", "version": "2.0.0",
+                 "url": "https://registry.example/client.jar",
+                 "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+                {"id": "io.example.api", "platform": "jvm", "version": "1.2.0",
+                 "url": "https://registry.example/api.jar",
+                 "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+              ]
+            }]}
+            """, "jvm");
+        assertEquals(List.of("io.example.client"), repository.updates(List.of(
+            entry("io.example.client", "2.0.0", false), entry("io.example.api", "1.1.0", false)))
+            .stream().map(AvailableUpdate::id).toList());
+        assertTrue(repository.updates(List.of(
+            entry("io.example.client", "2.0.0", false), entry("io.example.api", "1.2.0", false))).isEmpty());
+    }
+
+    @Test
     void installRejectsEntriesWithoutCatalogDigest() throws Exception {
         RepositoryClient repository = repository("""
             {"extensions": [

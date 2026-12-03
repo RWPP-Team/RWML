@@ -76,7 +76,9 @@ public final class Bootstrap {
                     + required + " (the relaunch target). Not restarting again; the extension "
                     + "system will report what it can and cannot load.");
             }
-            return CONTINUE_IN_PROCESS;
+            return ownJar != null && !agentInstalled
+                ? HotSwapCheck.requireDownload(required, new File(System.getProperty("java.home", ".")))
+                : CONTINUE_IN_PROCESS;
         }
 
         boolean needNewerJvm = current < required;
@@ -87,8 +89,11 @@ public final class Bootstrap {
         }
 
         File javaHome;
+        File bundled = ownJar == null ? null : JavaRuntime.bundledHome(required);
         try {
-            if (needNewerJvm) {
+            if (bundled != null) {
+                javaHome = bundled;
+            } else if (needNewerJvm) {
                 try (BootstrapWindow window = BootstrapWindow.showIfPossible()) {
                     javaHome = JavaRuntime.provision(required);
                 }
@@ -100,13 +105,15 @@ public final class Bootstrap {
         } catch (Throwable t) {
             BootstrapLog.warn("Could not prepare Java " + required + ": " + BootstrapLog.describe(t));
             BootstrapLog.debug(t);
-            if (current < required) {
-                BootstrapLog.warn("Continuing on Java " + current + "; extensions needing a newer "
-                    + "JVM will be skipped.");
+            if (current < required && ownJar != null) {
+                return HotSwapCheck.requireDownload(required, new File(System.getProperty("java.home", ".")));
             }
             return CONTINUE_IN_PROCESS;
         }
 
+        if (ownJar != null && bundled == null && !HotSwapCheck.supported(javaHome, ownJar)) {
+            return HotSwapCheck.requireDownload(required, javaHome);
+        }
         try {
             List<String> command = Relauncher.buildCommand(javaHome, ownJar, ownJar != null,
                 args.gameOptions(), args.jvmOptions);
@@ -119,8 +126,7 @@ public final class Bootstrap {
             BootstrapLog.warn("Could not restart the game on " + javaHome + ": "
                 + BootstrapLog.describe(t));
             BootstrapLog.debug(t);
-            BootstrapLog.warn("Continuing on the current JVM instead.");
-            return CONTINUE_IN_PROCESS;
+            return ownJar == null ? CONTINUE_IN_PROCESS : 1;
         }
     }
 
@@ -132,8 +138,11 @@ public final class Bootstrap {
     public static int startGame(String[] args) {
         startExtensionSystem(args);
         if (startExtensionInterface(args)) {
-            // 界面由扩展提供，因此由扩展决定要显示什么，包括是否启动游戏。此时不显示内置启动器。
             return 0;
+        }
+        if (Relauncher.ownJar() != null) {
+            BootstrapLog.error("The RWML launcher could not prepare the game.");
+            return 1;
         }
         return handOverToGame(args);
     }
@@ -149,7 +158,8 @@ public final class Bootstrap {
             Method start = launcher.getMethod(CORE_INTERFACE_METHOD, String[].class);
             return Boolean.TRUE.equals(start.invoke(null, (Object) args));
         } catch (Throwable t) {
-            BootstrapLog.debug(t);
+            Throwable cause = t instanceof InvocationTargetException && t.getCause() != null ? t.getCause() : t;
+            BootstrapLog.error("The RWML launcher failed.", cause);
             return false;
         }
     }

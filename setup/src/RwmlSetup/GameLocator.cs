@@ -66,6 +66,37 @@ namespace Rwml.Setup
             return hasJar && hasExecutable;
         }
 
+        internal static void VerifyInstallation(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
+            {
+                throw new InvalidOperationException("所选游戏目录不存在。");
+            }
+            var missing = new List<string>();
+            if (!NonEmptyFile(Path.Combine(path, "game-lib.jar"))) missing.Add("game-lib.jar");
+            if (!NonEmptyFile(Path.Combine(path, "Rusted Warfare.exe"))
+                && !NonEmptyFile(Path.Combine(path, "Rusted Warfare - 64.exe")))
+            {
+                missing.Add("Rusted Warfare.exe / Rusted Warfare - 64.exe");
+            }
+            var libraries = Path.Combine(path, "libs");
+            if (!Directory.Exists(libraries)) missing.Add("libs/");
+            else
+            {
+                foreach (var library in new[] { "lwjgl.jar", "slick.jar" })
+                {
+                    if (!NonEmptyFile(Path.Combine(libraries, library))) missing.Add("libs/" + library);
+                }
+            }
+            if (missing.Count > 0)
+            {
+                throw new InvalidOperationException("游戏安装不完整。缺失或为空的项目：" + string.Join("、", missing)
+                    + "。请在 Steam 中验证游戏文件完整性后重试。");
+            }
+        }
+
+        private static bool NonEmptyFile(string path) => File.Exists(path) && new FileInfo(path).Length > 0;
+
         private static IEnumerable<string> SteamRoots()
         {
             var roots = new List<string>();

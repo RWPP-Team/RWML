@@ -43,6 +43,9 @@ public final class LauncherActivity extends Activity {
     private Button start;
     private Button extensions;
     private Button browse;
+    private Button updateNotice;
+    private int pendingUpdates;
+    private int updateRequest;
     private Button clear;
     private Button language;
     private Button restart;
@@ -108,6 +111,9 @@ public final class LauncherActivity extends Activity {
         exit = button(tools, this::finish);
         exit.setText(messages.text("launcher.exit"));
         root.addView(tools);
+        updateNotice = new Button(this);
+        updateNotice.setOnClickListener(view -> host.openScreen("extension-catalog"));
+        root.addView(updateNotice);
         setContentView(root);
         for (String line : runtime.log()) { log.append(line + "\n"); }
         String error = getIntent().getStringExtra(EXTRA_ERROR);
@@ -137,6 +143,9 @@ public final class LauncherActivity extends Activity {
         start.setText(messages.text(ready ? "launcher.continue" : "launcher.start"));
         extensions.setText(messages.text("extensions.title"));
         browse.setText(messages.text("extensions.browseTab"));
+        updateNotice.setText(messages.text("extensions.updatesAvailable", pendingUpdates));
+        updateNotice.setVisibility(pendingUpdates > 0 ? View.VISIBLE : View.GONE);
+        updateNotice.setEnabled(!busy);
         clear.setText(messages.text("launcher.clear"));
         language.setText(messages.text("language.title"));
         restart.setText(messages.text("launcher.restart"));
@@ -214,5 +223,21 @@ public final class LauncherActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (messages != null) { labels(); }
+        if (services == null || !services.hasRepository()) { return; }
+        int request = ++updateRequest;
+        Thread check = new Thread(() -> {
+            try {
+                int count = services.repository().updates(services.extensions().entries()).size();
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || request != updateRequest) { return; }
+                    pendingUpdates = count;
+                    labels();
+                });
+            } catch (Exception failure) {
+                HostLog.error("Cannot check extension updates", failure);
+            }
+        }, "rwml-repository-check");
+        check.setDaemon(true);
+        check.start();
     }
 }

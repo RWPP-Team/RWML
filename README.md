@@ -22,16 +22,18 @@ RWML 是 Rusted Warfare 桌面端与 Android 的 mixin 扩展加载器。它按�
 
 ## 安装
 
-桌面端使用 `rwml-setup.exe`。安装程序定位 Steam 游戏目录，也可以手动选择；确认后把原版 `game-lib.jar` 保存为 `game-lib.jar.original`，再写入 RWML 的归档，并把内置的 Java 25 运行时解压到 `rwml-runtime`。界面提供“恢复原版”按钮。
+桌面端使用 `rwml-setup.exe`，另有携带 Java 25 的 `rwml-setup-fat.exe`。安装程序定位 Steam 游戏目录，也可以手动选择；确认后把原版 `game-lib.jar` 保存为 `game-lib.jar.original`，再写入 RWML 的归档。携带运行时的版本会把 Java 25 解压到 `rwml-runtime`，不含运行时的版本在首次启动时获取。界面提供“恢复原版”按钮。
 
 Android 安装 `android/build/outputs/apk/debug/android-debug.apk`，要求 Android 8.0（API 26）以上。
 
 > [!IMPORTANT]
-> 安装程序会修改游戏的 `game-lib.jar`，并在游戏目录安装 Java 25 运行时。只替换 `game-lib.jar` 时，首次运行仍需联网获取运行时。
+> 安装程序会修改游戏的 `game-lib.jar`。`rwml-setup-fat.exe` 额外携带 Java 25 运行时；使用 `rwml-setup.exe` 或只替换 `game-lib.jar` 时，首次运行需要联网获取运行时。
 
 ## 使用
 
 扩展放在游戏目录下的 `extensions/`，Android 为 `/storage/emulated/0/rustedWarfare/extensions`。启动器可以导入归档、查看依赖、启用或停用扩展，移除扩展时保留其数据。
+
+启动器会在后台检查已安装扩展的更新，并显示可进入扩展目录的更新提示。Anvil 映射在构建时应用到游戏归档，并与 RWML 一起分发。启动时直接使用随包提供的映射游戏归档。
 
 更改扩展后点击“重启”生效。桌面端 `--rwml-no-launcher` 直接启动游戏，`--rwml-manager` 单独打开扩展管理。
 

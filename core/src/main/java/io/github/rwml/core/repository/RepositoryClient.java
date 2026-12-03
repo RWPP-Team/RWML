@@ -129,11 +129,9 @@ public class RepositoryClient implements ExtensionRepository {
     }
 
     @Override
-    public Catalog catalog() throws IOException {
-        synchronized (this) {
-            if (cached != null && System.currentTimeMillis() - cachedAt < CACHE_MILLIS) {
-                return cached;
-            }
+    public synchronized Catalog catalog() throws IOException {
+        if (cached != null && System.currentTimeMillis() - cachedAt < CACHE_MILLIS) {
+            return cached;
         }
         return refresh();
     }
@@ -172,10 +170,14 @@ public class RepositoryClient implements ExtensionRepository {
 
     @Override
     public List<AvailableUpdate> updates(List<ExtensionEntry> installed) throws IOException {
-        Catalog catalog = catalog();
+        return availableUpdates(catalog().entries(), installed, platform);
+    }
+
+    public static List<AvailableUpdate> availableUpdates(
+        List<CatalogEntry> entries, List<ExtensionEntry> installed, String platform) {
         Map<String, String> versions = new LinkedHashMap<>();
         for (ExtensionEntry entry : installed == null ? List.<ExtensionEntry>of() : installed) {
-            if (entry == null || entry.id() == null || entry.builtIn() || entry.version() == null) {
+            if (entry == null || entry.id() == null || entry.builtIn() || !entry.valid() || entry.version() == null) {
                 continue;
             }
             String current = versions.get(entry.id());
@@ -184,13 +186,18 @@ public class RepositoryClient implements ExtensionRepository {
             }
         }
         List<AvailableUpdate> result = new ArrayList<>();
-        for (Map.Entry<String, String> installedVersion : versions.entrySet()) {
-            CatalogEntry entry = catalog.find(installedVersion.getKey());
-            if (entry == null || !entry.supports(platform)) {
-                continue;
-            }
-            if (ExtensionVersion.compare(entry.version(), installedVersion.getValue()) > 0) {
-                result.add(new AvailableUpdate(entry.id(), installedVersion.getValue(), entry));
+        for (CatalogEntry entry : entries) {
+            if (!entry.supports(platform)) { continue; }
+            List<ExtensionArtifact> artifacts = entry.artifactsFor(platform);
+            if (artifacts.isEmpty() || artifacts.stream().anyMatch(artifact -> !artifact.usable())) { continue; }
+            for (ExtensionArtifact artifact : artifacts) {
+                String target = artifact.version();
+                if (target.isEmpty() && artifact.id().equals(entry.id())) { target = entry.version(); }
+                String current = versions.get(artifact.id());
+                if (current != null && !target.isEmpty() && ExtensionVersion.compare(target, current) > 0) {
+                    result.add(new AvailableUpdate(entry.id(), versions.getOrDefault(entry.id(), current), entry));
+                    break;
+                }
             }
         }
         result.sort(Comparator.comparing(AvailableUpdate::id));
