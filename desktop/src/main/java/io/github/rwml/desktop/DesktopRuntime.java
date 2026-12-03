@@ -163,7 +163,11 @@ public final class DesktopRuntime implements RwmlRuntime {
             return false;
         }
         DesktopUiHost host = new DesktopUiHost(runtime, args);
-        LauncherWindow.launch(host, progress -> runtime.startSelectedInterface(host, progress));
+        Path jvmSettings = runtime.manager.dataDirectory().resolve("jvm-options.properties");
+        LauncherWindow.launch(host, jvmSettings, progress -> {
+            if (!host.startWithJvmSettings(jvmSettings)) runtime.startSelectedInterface(host, progress);
+        });
+        host.awaitConfiguredGame();
         return true;
     }
 
@@ -236,7 +240,8 @@ public final class DesktopRuntime implements RwmlRuntime {
         manager.quarantine(id, failure);
         ui.hooks().publish(UiHooks.EXTENSIONS_CHANGED, null);
         if (!starting && recoveryShown.compareAndSet(false, true)) {
-            LauncherWindow.recover(new DesktopUiHost(this, gameBoot.context().arguments().toArray(new String[0])), failure);
+            LauncherWindow.recover(new DesktopUiHost(this, gameBoot.context().arguments().toArray(new String[0])),
+                manager.dataDirectory().resolve("jvm-options.properties"), failure);
         }
     }
 

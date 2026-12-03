@@ -7,12 +7,16 @@
 
 package io.github.rwml.android;
 
-import java.io.BufferedOutputStream;
+import com.android.tools.r8.CompilationFailedException;
+import com.android.tools.r8.CompilationMode;
+import com.android.tools.r8.D8;
+import com.android.tools.r8.D8Command;
+import com.android.tools.r8.OutputMode;
+
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
@@ -21,38 +25,18 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
-import java.util.jar.JarOutputStream;
 import java.util.stream.Stream;
 import java.util.zip.Adler32;
 
-/**
- * 在设备上使用 {@code dx} 将类文件编译为 dex。{@code dx} 是 Android 开源项目的 dex 编译器，APK 通过
- * {@code dalvik-dx} 依赖携带它。
- *
- * <p>这就是 Android 上替代 JVM agent 的流程：先改写类，再以 dex 形式交给运行时。结果会被缓存，因此启动时
- * 如果找到有效缓存，就无需重新编译。</p>
- *
- * <p>{@code --multi-dex} 是必需参数：单个 dex 文件最多可索引 65,536 个方法引用，而游戏类自身就已超过此上限。
- * 此处生成的每个 dex 在返回前都会被设为只读，因为平台拒绝打开仍可写入的 dex。</p>
- */
+/** Compiles the transformed game and runtime class stubs for Android. */
 final class Dexer {
 
-    /** dx 接受的最新类文件版本；详见 {@link #lowerClassVersions}。 */
-    static final int MAX_CLASS_VERSION = 51;
-
-    /** 传给 dx 的副本名称；文件位于输出目录中，并会在之后立即删除。 */
-    private static final String INPUT_FILE = "input.jar";
-
-    /** dx 用于累积输出且从不清空的静态列表；详见 {@link #clearDxState}。 */
-    private static final String[] DX_ACCUMULATORS = {"dexOutputFutures", "dexOutputArrays"};
-
-    private static final int CLASS_MAGIC = 0xCAFEBABE;
+    private static final int MIN_API = 26;
 
     private Dexer() {
     }
@@ -66,108 +50,25 @@ final class Dexer {
         Files.createDirectories(outputDirectory);
         deleteDexFiles(outputDirectory);
 
-        Path input = outputDirectory.resolve(INPUT_FILE);
-        lowerClassVersions(jar, input);
         try {
-            clearDxState();
-            // dx 是较旧的命令行工具，只支持通过解析后的参数列表调用。它通过对接收的名称调用
-            // File.isDirectory 来判断输出位置是否为目录，因此该目录必须预先存在（上方已创建）。
-            com.android.dx.command.dexer.Main.Arguments arguments =
-                new com.android.dx.command.dexer.Main.Arguments();
-            arguments.parse(new String[]{
-                "--multi-dex",
-                "--output=" + outputDirectory.toAbsolutePath(),
-                input.toAbsolutePath().toString()
-            });
-
-            int result = com.android.dx.command.dexer.Main.run(arguments);
-            if (result != 0) {
-                throw new IOException("dx could not compile " + jar.getFileName()
-                    + " (exit code " + result + ")");
-            }
-        } finally {
-            Files.deleteIfExists(input);
+            D8.run(D8Command.builder()
+                .addProgramFiles(jar)
+                .setMinApiLevel(MIN_API)
+                .setMode(CompilationMode.RELEASE)
+                .setOutput(outputDirectory, OutputMode.DexIndexed)
+                .build());
+        } catch (CompilationFailedException failure) {
+            throw new IOException("D8 could not compile " + jar.getFileName(), failure);
         }
 
         List<Path> produced = dexFiles(outputDirectory);
         if (produced.isEmpty()) {
-            throw new IOException("dx produced no dex for " + jar.getFileName());
+            throw new IOException("D8 produced no dex for " + jar.getFileName());
         }
         for (Path dex : produced) {
             makeReadOnly(dex);
         }
         return produced;
-    }
-
-    /**
-     * 将 dx 保存输出结果的列表恢复为新进程中的初始状态。
-     * <p>dx 将结果保存在静态字段中，两个多 dex 累加器也从未清空。同一进程中再次运行时会一并写出第一次
-     * 运行生成的分片；这些分片又排在加载顺序前面，导致重建要修改的类仍由上一次构建决定。</p>
-     */
-    private static void clearDxState() {
-        for (String name : DX_ACCUMULATORS) {
-            try {
-                Field field = com.android.dx.command.dexer.Main.class.getDeclaredField(name);
-                field.setAccessible(true);
-                Object value = field.get(null);
-                if (value instanceof Collection) {
-                    ((Collection<?>) value).clear();
-                }
-            } catch (Throwable t) {
-                System.err.println("[rwml-dex] Could not reset dx." + name + ": " + t);
-            }
-        }
-    }
-
-    /**
-     * 将 {@code source} 复制到 {@code target}，并为每个类文件标记 dx 可接受的版本：dx 早于 Java 8，
-     * 会拒绝版本标记为 52 或更高的文件。编译后不会保留该版本标记，因此降低标记不会改变代码行为。
-     */
-    private static void lowerClassVersions(Path source, Path target) throws IOException {
-        try (JarFile in = new JarFile(source.toFile());
-             OutputStream file = Files.newOutputStream(target);
-             JarOutputStream out = new JarOutputStream(new BufferedOutputStream(file))) {
-            Enumeration<JarEntry> entries = in.entries();
-            while (entries.hasMoreElements()) {
-                JarEntry entry = entries.nextElement();
-                if (entry.isDirectory()) {
-                    continue;
-                }
-                byte[] bytes;
-                try (InputStream stream = in.getInputStream(entry)) {
-                    bytes = JarResources.readFully(stream);
-                }
-                out.putNextEntry(new JarEntry(entry.getName()));
-                out.write(accepted(bytes));
-                out.closeEntry();
-            }
-        }
-    }
-
-    /** @return dx 接受当前版本时返回未修改的 {@code classBytes}，否则返回降低版本标记后的内容 */
-    private static byte[] accepted(byte[] classBytes) {
-        if (classBytes.length < 8 || magic(classBytes) != CLASS_MAGIC) {
-            return classBytes;
-        }
-        if (major(classBytes) <= MAX_CLASS_VERSION) {
-            return classBytes;
-        }
-        byte[] lowered = classBytes.clone();
-        // 版本 51 及以下只允许次版本号为 0。
-        lowered[4] = 0;
-        lowered[5] = 0;
-        lowered[6] = (byte) (MAX_CLASS_VERSION >>> 8);
-        lowered[7] = (byte) MAX_CLASS_VERSION;
-        return lowered;
-    }
-
-    private static int magic(byte[] classBytes) {
-        return ((classBytes[0] & 0xFF) << 24) | ((classBytes[1] & 0xFF) << 16)
-            | ((classBytes[2] & 0xFF) << 8) | (classBytes[3] & 0xFF);
-    }
-
-    private static int major(byte[] classBytes) {
-        return ((classBytes[6] & 0xFF) << 8) | (classBytes[7] & 0xFF);
     }
 
     /** @return 目录中的 dex 文件，按 {@code classes.dex}、{@code classes2.dex}……的顺序排列 */

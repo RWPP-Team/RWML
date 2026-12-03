@@ -7,6 +7,8 @@
 
 package io.github.rwml.api.repository;
 
+import java.util.List;
+
 /**
  * 目录中一个可下载的扩展归档。
  *
@@ -19,9 +21,14 @@ package io.github.rwml.api.repository;
  * @param sha256     归档的 SHA-256 摘要，十六进制，大小写不敏感
  * @param size       归档字节数；未知时为 0
  */
-public record ExtensionArtifact(String id, String platform, String url, String sha256, long size) {
+public record ExtensionArtifact(String id, String platform, String url, String sha256, long size, List<ExtensionPart> parts) {
+
+    public ExtensionArtifact(String id, String platform, String url, String sha256, long size) {
+        this(id, platform, url, sha256, size, List.of());
+    }
 
     public ExtensionArtifact {
+        parts = List.copyOf(parts);
         id = id == null ? "" : id.trim();
         platform = platform == null ? "" : platform.trim();
         url = url == null ? "" : url.trim();
@@ -38,6 +45,6 @@ public record ExtensionArtifact(String id, String platform, String url, String s
 
     /** @return 是否带有安装所需的摘要与地址 */
     public boolean usable() {
-        return !url.isEmpty() && sha256.length() == 64 && size >= 0;
+        return !url.isEmpty() && sha256.matches("[0-9a-f]{64}") && size >= 0;
     }
 }

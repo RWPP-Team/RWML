@@ -69,10 +69,12 @@ final class ExtensionCatalogPanel extends JPanel {
     private final JLabel status = new JLabel();
     private final JButton refresh = new JButton();
     private final JButton install = new JButton();
+    private final JButton installPreview = new JButton();
     private final JButton updateAll = new JButton();
     private final JProgressBar progress = new JProgressBar(0, 100);
 
     private List<CatalogEntry> entries = new ArrayList<>();
+    private Catalog catalog;
     private Map<String, ExtensionEntry> installed = Map.of();
     private String generatedAt = "";
     private boolean busy;
@@ -127,11 +129,13 @@ final class ExtensionCatalogPanel extends JPanel {
         footer.add(progress, BorderLayout.CENTER);
         JPanel actions = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 6, 0));
         actions.add(install);
+        actions.add(installPreview);
         footer.add(actions, BorderLayout.EAST);
         add(footer, BorderLayout.SOUTH);
 
         refresh.addActionListener(event -> load(true));
-        install.addActionListener(event -> installSelected());
+        install.addActionListener(event -> installSelected(false));
+        installPreview.addActionListener(event -> installSelected(true));
         updateAll.addActionListener(event -> updateAll());
         list.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting()) {
@@ -248,6 +252,7 @@ final class ExtensionCatalogPanel extends JPanel {
     private void selection() {
         CatalogEntry entry = list.getSelectedValue();
         boolean supported = services.hasRepository() && !busy && entry != null;
+        boolean hasStable = entry != null && catalog != null && catalog.find(entry.id()) != null;
         String label = messages.text("extensions.install");
         boolean actionable = false;
         if (supported) {
@@ -260,8 +265,13 @@ final class ExtensionCatalogPanel extends JPanel {
                 label = messages.text("extensions.reinstall");
             }
         }
-        install.setText(label);
-        install.setEnabled(supported && actionable);
+        CatalogEntry preview = previewFor(entry);
+        install.setText(preview == null || !hasStable ? label : messages.text("extensions.downloadStable", entry.version()));
+        install.setVisible(entry == null || hasStable);
+        install.setEnabled(supported && hasStable && actionable);
+        installPreview.setVisible(preview != null);
+        installPreview.setEnabled(supported && preview != null);
+        if (preview != null) installPreview.setText(messages.text("extensions.downloadPreview", preview.version()));
         if (entry != null) {
             details.setText(describe(entry));
             details.setCaretPosition(0);
@@ -351,7 +361,7 @@ final class ExtensionCatalogPanel extends JPanel {
         }
         Map<String, ExtensionEntry> current = new LinkedHashMap<>(installed);
         List<AvailableUpdate> updates = new ArrayList<>();
-        for (CatalogEntry entry : entries) {
+        for (CatalogEntry entry : catalog == null ? List.<CatalogEntry>of() : catalog.entries()) {
             ExtensionEntry installedEntry = current.get(entry.id());
             if (installedEntry == null || !entry.supports(repositoryPlatform())) {
                 continue;
@@ -382,8 +392,8 @@ final class ExtensionCatalogPanel extends JPanel {
             @Override protected void done() {
                 busy = false;
                 try {
-                    Catalog catalog = get();
-                    entries = new ArrayList<>(catalog.entries());
+                    catalog = get();
+                    entries = new ArrayList<>(catalog.browseEntries());
                     entries.sort(Comparator.comparing(CatalogEntry::name, String.CASE_INSENSITIVE_ORDER));
                     generatedAt = catalog.generatedAt();
                     loaded = true;
@@ -400,9 +410,24 @@ final class ExtensionCatalogPanel extends JPanel {
         }.execute();
     }
 
-    private void installSelected() {
-        CatalogEntry entry = list.getSelectedValue();
+    private CatalogEntry previewFor(CatalogEntry entry) {
+        CatalogEntry preview = entry == null || catalog == null ? null : catalog.findPreview(entry.id());
+        return preview != null && preview.supports(repositoryPlatform()) && !preview.artifactsFor(repositoryPlatform()).isEmpty()
+            ? preview : null;
+    }
+
+    private void installSelected(boolean preview) {
+        CatalogEntry selected = list.getSelectedValue();
+        CatalogEntry entry = selected == null || catalog == null ? null
+            : preview ? previewFor(selected) : catalog.find(selected.id());
         if (entry == null || busy || !services.hasRepository()) {
+            return;
+        }
+        if (preview && JOptionPane.showOptionDialog(this,
+            messages.text("extensions.previewWarning", entry.name(), entry.version()),
+            messages.text("extensions.previewWarningTitle"), JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+            null, new Object[]{messages.text("common.cancel"), messages.text("extensions.confirmPreview")},
+            messages.text("common.cancel")) != 1) {
             return;
         }
         ExtensionRepository repository = services.repository();
@@ -415,7 +440,7 @@ final class ExtensionCatalogPanel extends JPanel {
         status.setText(messages.text("extensions.downloading", name));
         new SwingWorker<InstallReport, Void>() {
             @Override protected InstallReport doInBackground() throws Exception {
-                return repository.install(entry.id(), (downloaded, total, message) -> {
+                io.github.rwml.api.repository.TransferListener listener = (downloaded, total, message) -> {
                     int percent = total > 0 ? (int) Math.min(100, downloaded * 100 / total) : 0;
                     SwingUtilities.invokeLater(() -> {
                         if (!isDisplayable()) {
@@ -426,7 +451,9 @@ final class ExtensionCatalogPanel extends JPanel {
                         progress.setString(total > 0 ? percent + "%" : "");
                         status.setText(messages.text("extensions.downloading", name));
                     });
-                });
+                };
+                return preview ? repository.installPreview(entry.id(), entry.version(), listener)
+                    : repository.install(entry.id(), listener);
             }
 
             @Override protected void done() {

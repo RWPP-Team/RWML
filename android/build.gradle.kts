@@ -121,7 +121,7 @@ dependencies {
 
     compileOnly(files(rootProject.extra["rwmlMappedGameJar"]))
 
-    implementation(libs.dalvik.dx)
+    implementation(libs.r8)
     implementation(libs.org.ow2.asm.asm3)
     implementation(libs.org.ow2.asm.asm.tree)
     implementation(libs.org.ow2.asm.asm.commons3)
@@ -129,6 +129,8 @@ dependencies {
 
     implementation(libs.asm.framework)
     implementation(libs.kotlin.stdlib)
+    implementation(libs.kotlinx.atomicfu)
+    implementation(libs.kotlinx.datetime)
     implementation(libs.kotlinx.serialization.core)
     // Extensions share the host's Kotlin runtime through parent-first loading.
     // Keep its coroutine ABI compatible with Kotlin 2.4 extensions.

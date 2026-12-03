@@ -14,6 +14,7 @@ import io.github.rwml.api.repository.AvailableUpdate;
 import io.github.rwml.api.repository.Catalog;
 import io.github.rwml.api.repository.CatalogEntry;
 import io.github.rwml.api.repository.ExtensionArtifact;
+import io.github.rwml.api.repository.ExtensionPart;
 import io.github.rwml.api.repository.ExtensionRepository;
 import io.github.rwml.api.repository.InstallReport;
 import io.github.rwml.api.repository.RepositoryException;
@@ -27,6 +28,9 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.LinkOption;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -204,6 +208,19 @@ public class RepositoryClient implements ExtensionRepository {
         if (entry == null) {
             throw new RepositoryException("The repository has no entry for " + id);
         }
+        return install(entry, target, listener);
+    }
+
+    @Override
+    public InstallReport installPreview(String id, String version, TransferListener listener) throws IOException {
+        CatalogEntry entry = catalog().findPreview(id);
+        if (entry == null || !entry.version().equals(version)) {
+            throw new RepositoryException("The selected preview is no longer available. Refresh the repository and select it again.");
+        }
+        return install(entry, platform, listener);
+    }
+
+    private InstallReport install(CatalogEntry entry, String target, TransferListener listener) throws IOException {
         if (!entry.supports(target)) {
             throw new RepositoryException(entry.name() + " " + entry.version() + " does not support " + target);
         }
@@ -219,9 +236,13 @@ public class RepositoryClient implements ExtensionRepository {
         }
 
         TransferListener progress = listener == null ? TransferListener.NOOP : listener;
+        Map<ExtensionArtifact, List<ExtensionPart>> selected = new LinkedHashMap<>();
         long total = 0;
         for (ExtensionArtifact artifact : artifacts) {
+            List<ExtensionPart> parts = SplitExtensionArchive.select(artifact.parts(), SplitExtensionArchive.system(target));
+            selected.put(artifact, parts);
             total += Math.max(artifact.size(), 0L);
+            for (ExtensionPart part : parts) total += part.size();
         }
 
         List<ExtensionEntry> imported = new ArrayList<>();
@@ -229,29 +250,122 @@ public class RepositoryClient implements ExtensionRepository {
         Map<String, String> failed = new LinkedHashMap<>();
         long downloaded = 0;
         synchronized (this) {
-            for (ExtensionArtifact artifact : artifacts) {
-                Path archive = download(artifact, downloaded, total, progress);
-                try (InputStream input = Files.newInputStream(archive)) {
-                    ExtensionEntry installed = library.importArchive(input, true);
-                    if (installed == null) {
-                        failed.put(artifact.url(), "The archive could not be installed");
-                    } else if (installed.valid()) {
-                        imported.add(installed);
-                    } else {
-                        skipped.add(artifact.id() + ": " + installed.problem());
+            Map<ExtensionArtifact, Path> staged = new LinkedHashMap<>();
+            Map<Path, Set<Path>> activeCaches = new LinkedHashMap<>();
+            try {
+                for (ExtensionArtifact artifact : artifacts) {
+                    Path archive = download(artifact, downloaded, total, progress);
+                    staged.put(artifact, archive);
+                    downloaded += Math.max(artifact.size(), 0L);
+                    List<ExtensionPart> parts = selected.get(artifact);
+                    if (!parts.isEmpty()) {
+                        Path merged = assemble(artifact, archive, target, parts, downloaded, total, progress, activeCaches);
+                        Files.deleteIfExists(staged.put(artifact, merged));
+                        for (ExtensionPart part : parts) downloaded += part.size();
                     }
-                } catch (IOException failure) {
-                    failed.put(artifact.id(), failure.getMessage() == null
-                        ? failure.getClass().getSimpleName() : failure.getMessage());
-                    // 同一扩展的归档通常相互匹配；继续安装其余归档会留下版本不一致的组合。
-                    break;
-                } finally {
-                    Files.deleteIfExists(archive);
                 }
-                downloaded += Math.max(artifact.size(), 0L);
+                for (var item : staged.entrySet()) {
+                    ExtensionArtifact artifact = item.getKey();
+                    Path archive = item.getValue();
+                    try (InputStream input = Files.newInputStream(archive)) {
+                        ExtensionEntry installed = library.importArchive(input, true);
+                        if (installed == null) {
+                            failed.put(artifact.url(), "The archive could not be installed");
+                        } else if (installed.valid()) {
+                            imported.add(installed);
+                        } else {
+                            skipped.add(artifact.id() + ": " + installed.problem());
+                        }
+                    } catch (IOException failure) {
+                        failed.put(artifact.id(), failure.getMessage() == null
+                            ? failure.getClass().getSimpleName() : failure.getMessage());
+                        break;
+                    }
+                }
+                if (failed.isEmpty() && skipped.isEmpty()) pruneCaches(activeCaches);
+            } finally {
+                for (Path archive : staged.values()) Files.deleteIfExists(archive);
             }
         }
         return new InstallReport(entry.id(), entry.version(), imported, skipped, failed);
+    }
+
+    private Path assemble(ExtensionArtifact artifact, Path main, String target, List<ExtensionPart> parts,
+                          long downloaded, long total, TransferListener progress,
+                          Map<Path, Set<Path>> activeCaches) throws IOException {
+        List<Path> inputs = new ArrayList<>();
+        List<Path> temporary = new ArrayList<>();
+        inputs.add(main);
+        Path cache = temporaryDirectory == null ? null : temporaryDirectory.resolveSibling("repository-parts")
+            .resolve(hex(sha256().digest(artifact.id().getBytes(StandardCharsets.UTF_8))));
+        Set<Path> retained = cache == null ? null : activeCaches.computeIfAbsent(cache, ignored -> new LinkedHashSet<>());
+        Path assembled = temporaryArchive();
+        boolean ready = false;
+        try {
+            if (cache != null) Files.createDirectories(cache);
+            for (ExtensionPart part : parts) {
+                Path member = cache == null ? null : cache.resolve(
+                    hex(sha256().digest((part.name() + "\n" + part.version() + "\n" + part.target() +
+                        "\n" + part.sha256().toLowerCase(Locale.ROOT)).getBytes(StandardCharsets.UTF_8))) + ".zip");
+                if (member == null || !matchesPart(member, part)) {
+                    Path fetched = download(new ExtensionArtifact(part.name(), target, part.url(), part.sha256(),
+                        part.size()), downloaded, total, progress);
+                    temporary.add(fetched);
+                    if (member == null) {
+                        member = fetched;
+                    } else {
+                        try {
+                            Files.move(fetched, member, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                        } catch (AtomicMoveNotSupportedException unsupported) {
+                            Files.move(fetched, member, StandardCopyOption.REPLACE_EXISTING);
+                        }
+                    }
+                } else {
+                    progress.onProgress(downloaded + part.size(), total, "Verified cached " + part.name());
+                }
+                downloaded += part.size();
+                inputs.add(member);
+                if (retained != null) retained.add(member);
+            }
+            SplitExtensionArchive.join(inputs, assembled, target.equals("android"));
+            if (Files.size(assembled) > MAX_ARTIFACT_BYTES) {
+                throw new RepositoryException("Assembled extension exceeds the archive size limit");
+            }
+            try {
+                var descriptor = io.github.rwml.core.ExtensionDescriptorReader.read(assembled);
+                if (!artifact.id().equals(descriptor.id())) throw new RepositoryException("Unexpected extension ID");
+            } catch (io.github.rwml.api.ExtensionException invalid) {
+                throw new RepositoryException("Invalid assembled extension archive", invalid);
+            }
+            ready = true;
+            return assembled;
+        } finally {
+            for (Path path : temporary) Files.deleteIfExists(path);
+            if (!ready) Files.deleteIfExists(assembled);
+        }
+    }
+
+    private static boolean matchesPart(Path path, ExtensionPart part) throws IOException {
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.size(path) != part.size()) return false;
+        try (var data = new java.security.DigestInputStream(Files.newInputStream(path), sha256())) {
+            byte[] buffer = new byte[32 * 1024];
+            while (data.read(buffer) != -1) {}
+            return hex(data.getMessageDigest().digest()).equalsIgnoreCase(part.sha256());
+        }
+    }
+
+    private static void pruneCaches(Map<Path, Set<Path>> activeCaches) {
+        for (var cache : activeCaches.entrySet()) {
+            try (var files = Files.newDirectoryStream(cache.getKey())) {
+                for (Path file : files) {
+                    if (!cache.getValue().contains(file) && file.getFileName().toString().matches("[0-9a-f]{64}\\.zip")) {
+                        Files.deleteIfExists(file);
+                    }
+                }
+            } catch (IOException failure) {
+                System.err.println("[rwml] Could not retire old extension fragments: " + failure.getMessage());
+            }
+        }
     }
 
     /**

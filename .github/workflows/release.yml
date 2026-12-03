@@ -6,6 +6,8 @@ on:
     tags:
       - "v*"
       - "[0-9]*"
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       tag:
@@ -21,8 +23,12 @@ concurrency:
 
 jobs:
   windows:
+    if: github.event_name != 'release'
     runs-on: windows-latest
     timeout-minutes: 90
+    outputs:
+      tag: ${{ steps.release-version.outputs.tag }}
+      prerelease: ${{ steps.release-version.outputs.prerelease }}
     env:
       # 可选：配置后同时上传到 Gitee 发行版，需要带 projects 写权限的令牌。
       GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
@@ -34,11 +40,15 @@ jobs:
           # work 子模块提供游戏 jar 与映射，缺了它无法构建 game-lib.jar。
           submodules: recursive
           fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       - name: Check tag against gradle.properties
+        id: release-version
         shell: pwsh
+        env:
+          REQUESTED_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
-          $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ inputs.tag }}' } else { '${{ github.ref_name }}' }
+          $tag = $env:REQUESTED_TAG
           $line = Select-String -Path gradle.properties -Pattern '^version\s*=\s*(.+)$' | Select-Object -First 1
           if (-not $line) { throw 'gradle.properties has no version entry.' }
           $version = $line.Matches[0].Groups[1].Value.Trim()
@@ -50,6 +60,8 @@ jobs:
           $prerelease = if ($version.Contains('-')) { 'true' } else { 'false' }
           "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "RELEASE_PRERELEASE=$prerelease" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "prerelease=$prerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Write-Host "Releasing $tag (prerelease: $prerelease)"
 
       - name: Set up JDK 25
@@ -136,3 +148,73 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Gitee upload failed: $file" }
             Write-Host "uploaded $file"
           }
+
+  publish-central:
+    needs: windows
+    # Releases created by the windows job use GITHUB_TOKEN and do not emit a new
+    # workflow run. A manually published release enters directly through the release event.
+    if: >-
+      ${{ !cancelled() &&
+          ((github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease) ||
+           (needs.windows.result == 'success' && needs.windows.outputs.prerelease == 'false')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    concurrency:
+      group: maven-central-release
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || needs.windows.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ format('refs/tags/{0}', env.RELEASE_TAG) }}
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build signed RWML core and game library
+        id: bundle
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "$GPG_PRIVATE_KEY" || { echo "::error::Configure GPG_PRIVATE_KEY"; exit 1; }
+          version="${RELEASE_TAG#v}"
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]]
+          ./gradlew --no-daemon bundleForCentral bundleGameLibForCentral
+          core="build/rwml-$version-central-bundle.zip"
+          game="build/game-lib-$version-central-bundle.zip"
+          python3 .github/scripts/publish-central.py verify rwml "$RELEASE_TAG" "$core" "$game"
+          echo "core=$core" >> "$GITHUB_OUTPUT"
+          echo "game=$game" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Submit one deployment or resume an existing one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_TOKEN: ${{ secrets.CENTRAL_TOKEN }}
+          CORE_BUNDLE: ${{ steps.bundle.outputs.core }}
+          GAME_BUNDLE: ${{ steps.bundle.outputs.game }}
+        run: python3 .github/scripts/publish-central.py submit rwml "$RELEASE_TAG" "$CORE_BUNDLE" "$GAME_BUNDLE"
+      - name: Save deployment ID for reruns
+        if: ${{ always() && hashFiles('build/new-central-deployment') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: central-deployment-rwml-${{ steps.bundle.outputs.version }}
+          path: build/central-deployment.json
+      - name: Wait for Maven Central
+        if: ${{ hashFiles('build/central-deployment.json') != '' }}
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_TOKEN: ${{ secrets.CENTRAL_TOKEN }}
+        run: python3 .github/scripts/publish-central.py wait rwml "$RELEASE_TAG"

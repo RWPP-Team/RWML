@@ -11,6 +11,7 @@ import io.github.rwml.api.ProgressListener;
 import io.github.rwml.api.i18n.Messages;
 import io.github.rwml.api.ui.UiHooks;
 import io.github.rwml.api.ui.UiHost;
+import io.github.rwml.desktop.JvmLaunchSettings;
 
 import javax.swing.JButton;
 import javax.swing.JFrame;
@@ -30,6 +31,7 @@ import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 
@@ -42,6 +44,7 @@ public final class LauncherWindow {
 
     private final UiHost host;
     private final Startup startup;
+    private final Path jvmSettings;
     private final Messages messages;
     private final JFrame window = new JFrame();
     private final JLabel status = new JLabel();
@@ -50,6 +53,7 @@ public final class LauncherWindow {
     private final JProgressBar progress = new JProgressBar(0, 100);
     private final JButton start = new JButton();
     private final JButton extensions = new JButton();
+    private final JButton launchOptions = new JButton();
     private final JButton language = new JButton();
     private final JButton restart = new JButton();
     private final JButton exit = new JButton();
@@ -58,9 +62,10 @@ public final class LauncherWindow {
     private boolean busy;
     private boolean failed;
 
-    private LauncherWindow(UiHost host, Startup startup, Throwable failure, CountDownLatch closed) {
+    private LauncherWindow(UiHost host, Path jvmSettings, Startup startup, Throwable failure, CountDownLatch closed) {
         this.host = host;
         this.startup = startup;
+        this.jvmSettings = jvmSettings;
         this.messages = host.services().messages();
         failed = failure != null;
         JPanel content = new JPanel(new BorderLayout(12, 12));
@@ -92,11 +97,12 @@ public final class LauncherWindow {
             }
         });
         actions.add(updateNotice);
-        for (JButton button : new JButton[]{start, extensions, language, restart, exit}) { actions.add(button); }
+        for (JButton button : new JButton[]{start, extensions, launchOptions, language, restart, exit}) { actions.add(button); }
         content.add(actions, BorderLayout.SOUTH);
         start.addActionListener(event -> start());
         exit.addActionListener(event -> window.dispose());
         extensions.addActionListener(event -> new ExtensionManagementWindow(window, host).setVisible(true));
+        launchOptions.addActionListener(event -> editLaunchOptions());
         language.addActionListener(event -> chooseLanguage());
         restart.addActionListener(event -> {
             try { host.restart(); }
@@ -158,7 +164,7 @@ public final class LauncherWindow {
     }
 
     /** 调用任何扩展代码前先创建引导流程；调用线程不会运行在 EDT 上。 */
-    public static void launch(UiHost host, Startup startup) {
+    public static void launch(UiHost host, Path jvmSettings, Startup startup) {
         boolean unresolved = host.services().extensions().versionSelectionRequired();
         if (GraphicsEnvironment.isHeadless() || (host.arguments().contains("--rwml-no-launcher") && !unresolved)) {
             if (!unresolved) {
@@ -170,16 +176,16 @@ public final class LauncherWindow {
         if (SwingUtilities.isEventDispatchThread()) { throw new IllegalStateException("Bootstrap must start off EDT"); }
         CountDownLatch closed = new CountDownLatch(1);
         try {
-            SwingUtilities.invokeAndWait(() -> new LauncherWindow(host, startup, null, closed));
+            SwingUtilities.invokeAndWait(() -> new LauncherWindow(host, jvmSettings, startup, null, closed));
             closed.await();
         } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
         catch (Exception failure) { throw new IllegalStateException("Cannot show RWML bootstrap", failure); }
     }
 
     /** 也处理初次交接后游戏线程中发生的转换失败。 */
-    public static void recover(UiHost host, Throwable failure) {
+    public static void recover(UiHost host, Path jvmSettings, Throwable failure) {
         if (GraphicsEnvironment.isHeadless()) { failure.printStackTrace(System.err); return; }
-        SwingUtilities.invokeLater(() -> new LauncherWindow(host, null, failure, new CountDownLatch(1)));
+        SwingUtilities.invokeLater(() -> new LauncherWindow(host, jvmSettings, null, failure, new CountDownLatch(1)));
     }
 
     private void start() {
@@ -221,10 +227,12 @@ public final class LauncherWindow {
         start.setText(messages.text("launcher.start"));
         start.setEnabled(!busy && !failed && !changed && !pending && startup != null);
         extensions.setText(messages.text("extensions.title"));
+        launchOptions.setText(messages.text("launcher.jvmOptions"));
         language.setText(messages.text("language.title"));
         restart.setText(messages.text("launcher.restart"));
         exit.setText(messages.text("launcher.exit"));
         extensions.setEnabled(!busy);
+        launchOptions.setEnabled(!busy);
         language.setEnabled(!busy);
         restart.setEnabled(!busy);
         exit.setEnabled(!busy);
@@ -248,6 +256,45 @@ public final class LauncherWindow {
         if (selected == null) { return; }
         try { messages.language(tags[Arrays.asList(names).indexOf(selected)]); }
         catch (IOException failure) { error(failure); }
+    }
+
+    private void editLaunchOptions() {
+        JvmLaunchSettings current;
+        try { current = JvmLaunchSettings.load(jvmSettings); }
+        catch (IOException failure) {
+            error(failure);
+            current = new JvmLaunchSettings(0, 0, 0);
+        }
+        JTextField maximum = memoryField(current.maximumHeap());
+        JTextField initial = memoryField(current.initialHeap());
+        JTextField stack = memoryField(current.threadStack());
+        JPanel fields = new JPanel(new java.awt.GridLayout(0, 2, 8, 8));
+        fields.add(new JLabel(messages.text("launcher.jvmMaxHeap")));
+        fields.add(maximum);
+        fields.add(new JLabel(messages.text("launcher.jvmInitialHeap")));
+        fields.add(initial);
+        fields.add(new JLabel(messages.text("launcher.jvmThreadStack")));
+        fields.add(stack);
+        JPanel form = new JPanel(new BorderLayout(0, 12));
+        form.add(new JLabel(messages.text("launcher.jvmHint")), BorderLayout.NORTH);
+        form.add(fields, BorderLayout.CENTER);
+        Object[] buttons = {messages.text("launcher.jvmSave"), messages.text("common.cancel")};
+        while (JOptionPane.showOptionDialog(window, form, messages.text("launcher.jvmOptions"),
+            JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, buttons, buttons[0]) == 0) {
+            try {
+                JvmLaunchSettings.parse(maximum.getText(), initial.getText(), stack.getText()).save(jvmSettings);
+                return;
+            } catch (IllegalArgumentException invalid) {
+                error(new IllegalArgumentException(messages.text("launcher.jvmInvalid")));
+            } catch (IOException failure) {
+                error(failure);
+                return;
+            }
+        }
+    }
+
+    private static JTextField memoryField(int value) {
+        return new JTextField(value == 0 ? "" : Integer.toString(value), 10);
     }
 
     private void error(Throwable failure) {

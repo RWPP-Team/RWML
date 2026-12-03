@@ -36,6 +36,7 @@ final class DesktopUiHost implements UiHost {
     private final List<String> arguments;
 
     private boolean gameStarted;
+    private volatile Process configuredGame;
 
     DesktopUiHost(DesktopRuntime runtime, String[] args) {
         this.runtime = runtime;
@@ -85,6 +86,31 @@ final class DesktopUiHost implements UiHost {
                 .directory(runtime.manager().rootDirectory().toFile()).inheritIO().start();
         } catch (IOException failure) { throw new IllegalStateException("Cannot restart RWML", failure); }
         System.exit(0);
+    }
+
+    boolean startWithJvmSettings(java.nio.file.Path settingsFile) throws IOException {
+        if (Boolean.getBoolean(Relauncher.LAUNCHER_SETTINGS_APPLIED)) return false;
+        var options = new java.util.ArrayList<>(JvmLaunchSettings.load(settingsFile).options());
+        if (options.isEmpty()) return false;
+        options.add("-D" + Relauncher.LAUNCHER_SETTINGS_APPLIED + "=true");
+        var game = new java.util.ArrayList<>(arguments);
+        if (!game.contains("--rwml-no-launcher")) game.add("--rwml-no-launcher");
+        File jar = Relauncher.ownJar();
+        if (jar == null) throw new IOException("JVM settings require a packaged RWML jar");
+        configuredGame = Relauncher.start(Relauncher.buildCommand(new File(System.getProperty("java.home")), jar,
+            true, game.toArray(new String[0]), options));
+        return true;
+    }
+
+    void awaitConfiguredGame() {
+        Process game = configuredGame;
+        if (game == null) return;
+        try {
+            int exit = game.waitFor();
+            if (exit != 0) System.err.println("[rwml] The game JVM exited with code " + exit + ".");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /**

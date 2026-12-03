@@ -9,6 +9,29 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from zipfile import ZipFile
+
+
+def verify_bundle_scope(bundle: Path, group: str, artifact: str, version: str) -> None:
+    modules = {artifact}
+    if artifact in ('rwpp-api', 'rwpp-client'):
+        if artifact == 'rwpp-client':
+            modules.add('rwpp-api')
+        modules |= {f'{module}-{platform}' for module in modules for platform in ('jvm', 'android')}
+    group_path = group.replace('.', '/')
+    prefixes = {f'{group_path}/{module}/{version}/' for module in modules}
+    with ZipFile(bundle) as archive:
+        files = {name for name in archive.namelist() if not name.endswith('/')}
+        for name in files:
+            prefix, _, filename = name.rpartition('/')
+            if prefix + '/' not in prefixes:
+                raise ValueError(f'Unexpected file in Central bundle: {name}')
+            module = prefix.split('/')[-2]
+            if not filename.startswith((f'{module}-{version}.', f'{module}-{version}-')):
+                raise ValueError(f'Unexpected file in Central bundle: {name}')
+        for module in modules:
+            if f'{group_path}/{module}/{version}/{module}-{version}.pom' not in files:
+                raise ValueError(f'Central bundle is missing the POM for {module}')
 
 
 def publish(action: str, bundle: Path, deployment_file: Path,
@@ -17,16 +40,18 @@ def publish(action: str, bundle: Path, deployment_file: Path,
     token = base64.b64encode((credential['username'] + ':' + credential['password']).encode()).decode()
     headers = {'Authorization': 'Bearer ' + token, 'User-Agent': 'RWML-Publisher/1.0.0'}
     group, artifact, version = coordinates.split(':')
-    if group != 'io.github.rwpp-team' or artifact not in ('rwml-core', 'game-lib', 'rwml-desktop', 'rwpp-api'):
+    if group != 'io.github.rwpp-team' or artifact not in ('rwml-core', 'game-lib', 'rwpp-api', 'rwpp-client'):
         raise ValueError('Unexpected publication coordinates')
 
     def post(path: str, data: bytes = b'', content_type: str | None = None) -> str:
         request_headers = dict(headers)
         if content_type:
             request_headers['Content-Type'] = content_type
-        request = urllib.request.Request('https://central.sonatype.com/api/v1/publisher/' + path,
-                                         data=data, method='POST', headers=request_headers)
-        for attempt in range(5):
+        hosts = ('central.sonatype.com', 'production.portal.central.sonatype.com')
+        for attempt in range(10):
+            request = urllib.request.Request(
+                f'https://{hosts[attempt % len(hosts)]}/api/v1/publisher/{path}',
+                data=data, method='POST', headers=request_headers)
             try:
                 with urllib.request.urlopen(request, timeout=30) as response:
                     return response.read().decode()
@@ -42,7 +67,7 @@ def publish(action: str, bundle: Path, deployment_file: Path,
                     frames.append(trace.tb_frame.f_code.co_name)
                     trace = trace.tb_next
                 # Retrying an upload is safe only when TLS failed before sending HTTP data.
-                if 'do_handshake' not in frames or attempt == 4:
+                if 'do_handshake' not in frames or attempt == 9:
                     raise
                 print('TLS handshake interrupted; retrying before sending the request.', flush=True)
                 time.sleep(min(2 ** attempt, 10))
@@ -54,6 +79,7 @@ def publish(action: str, bundle: Path, deployment_file: Path,
             raise ValueError('Saved deployment belongs to different coordinates')
         deployment_id = str(uuid.UUID(deployment['id']))
     elif action == 'Publish':
+        verify_bundle_scope(bundle, group, artifact, version)
         boundary = 'RWML' + uuid.uuid4().hex
         payload = (
             f'--{boundary}\r\nContent-Disposition: form-data; name="bundle"; filename="{bundle.name}"\r\n'

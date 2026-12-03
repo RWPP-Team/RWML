@@ -130,7 +130,7 @@ public final class OfflineMixinBridge implements MixinBridge {
             return classfileBuffer;
         }
         byte[] transformed = hasMixins
-            ? processor.transform(internalName, classfileBuffer, classLoader)
+            ? AndroidOperationLinker.rewrite(processor.transform(internalName, classfileBuffer, classLoader))
             : classfileBuffer;
         return hasPatches ? classPatches.apply(internalName, transformed, classLoader) : transformed;
     }
