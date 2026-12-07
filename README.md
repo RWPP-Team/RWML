@@ -108,4 +108,4 @@ git submodule update --init --recursive
 
 ## 许可
 
-[RWPP-Team Shield](./LICENSE.md)。映射后的游戏库使用 [CC0](https://creativecommons.org/publicdomain/zero/1.0/)。
+[Apache 2.0](./LICENSE)。映射后的游戏库使用 [CC0](https://creativecommons.org/publicdomain/zero/1.0/)。

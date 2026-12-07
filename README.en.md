@@ -106,4 +106,4 @@ Game mappings are maintained in [Anvil](https://github.com/RWPP-Team/Anvil). Dex
 
 ## License
 
-[RWPP-Team Shield](./LICENSE.md). The mapped game library uses [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+[Apache 2.0](./LICENSE). The mapped game library uses [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
