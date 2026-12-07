@@ -66,6 +66,7 @@ public final class ExtensionCatalogActivity extends Activity {
     private AutoCloseable language;
 
     private List<CatalogEntry> entries = new ArrayList<>();
+    private Catalog catalog;
     private Map<String, ExtensionEntry> installed = new LinkedHashMap<>();
     private String generatedAt = "";
     private String offline = "";
@@ -179,10 +180,19 @@ public final class ExtensionCatalogActivity extends Activity {
 
         LinearLayout actions = new LinearLayout(this);
         boolean actionable = entry.supports(platform()) && !entry.artifactsFor(platform()).isEmpty();
-        Button install = button(actions, installLabel(entry), () -> install(entry));
-        install.setEnabled(actionable && !busy);
+        CatalogEntry candidate = catalog == null ? null : catalog.findPreview(entry.id());
+        boolean canPreview = candidate != null && candidate.supports(platform()) && !candidate.artifactsFor(platform()).isEmpty();
+        if (catalog != null && catalog.find(entry.id()) != null) {
+            Button install = button(actions, canPreview ? messages.text("extensions.downloadStable", entry.version()) : installLabel(entry),
+                () -> install(entry, false));
+            install.setEnabled(actionable && !busy);
+        }
         button(actions, messages.text("extensions.details"), () -> details(entry));
         row.addView(actions);
+        if (canPreview) {
+            button(row, messages.text("extensions.downloadPreview", candidate.version()), () -> confirmPreview(candidate))
+                .setEnabled(!busy);
+        }
         if (!actionable) {
             TextView unsupported = new TextView(this);
             unsupported.setText(messages.text("extensions.platforms") + ": "
@@ -296,14 +306,15 @@ public final class ExtensionCatalogActivity extends Activity {
         ExtensionRepository repository = services.repository();
         worker.execute(() -> {
             try {
-                Catalog catalog = force ? repository.refresh() : repository.catalog();
-                List<CatalogEntry> sorted = new ArrayList<>(catalog.entries());
+                Catalog result = force ? repository.refresh() : repository.catalog();
+                List<CatalogEntry> sorted = new ArrayList<>(result.browseEntries());
                 sorted.sort(Comparator.comparing(CatalogEntry::name, String.CASE_INSENSITIVE_ORDER));
                 Map<String, ExtensionEntry> versions = installedVersions(services.extensions().entries());
                 runOnUiThread(() -> {
                     entries = sorted;
+                    catalog = result;
                     installed = versions;
-                    generatedAt = catalog.generatedAt();
+                    generatedAt = result.generatedAt();
                     loaded = true;
                     busy = false;
                     render();
@@ -321,7 +332,15 @@ public final class ExtensionCatalogActivity extends Activity {
         });
     }
 
-    private void install(CatalogEntry entry) {
+    private void confirmPreview(CatalogEntry entry) {
+        new AlertDialog.Builder(this).setTitle(messages.text("extensions.previewWarningTitle"))
+            .setMessage(messages.text("extensions.previewWarning", entry.name(), entry.version()))
+            .setNegativeButton(messages.text("common.cancel"), null)
+            .setPositiveButton(messages.text("extensions.confirmPreview"), (dialog, which) -> install(entry, true))
+            .show();
+    }
+
+    private void install(CatalogEntry entry, boolean preview) {
         if (busy || !services.hasRepository()) { return; }
         busy = true;
         working = entry.name();
@@ -330,8 +349,10 @@ public final class ExtensionCatalogActivity extends Activity {
         ExtensionRepository repository = services.repository();
         worker.execute(() -> {
             try {
-                InstallReport report = repository.install(entry.id(), (downloaded, total, message) ->
-                    runOnUiThread(() -> progress(downloaded, total, name)));
+                io.github.rwml.api.repository.TransferListener listener = (downloaded, total, message) ->
+                    runOnUiThread(() -> progress(downloaded, total, name));
+                InstallReport report = preview ? repository.installPreview(entry.id(), entry.version(), listener)
+                    : repository.install(entry.id(), listener);
                 runOnUiThread(() -> {
                     busy = false;
                     working = "";
@@ -407,7 +428,7 @@ public final class ExtensionCatalogActivity extends Activity {
 
     private List<AvailableUpdate> availableUpdates() {
         return io.github.rwml.core.repository.RepositoryClient.availableUpdates(
-            entries, new ArrayList<>(installed.values()), platform());
+            catalog == null ? List.of() : catalog.entries(), new ArrayList<>(installed.values()), platform());
     }
 
     private boolean hasUpdate(CatalogEntry entry) {

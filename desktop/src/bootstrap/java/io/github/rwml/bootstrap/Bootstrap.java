@@ -54,6 +54,10 @@ public final class Bootstrap {
      * @return 返回 {@link #CONTINUE_IN_PROCESS} 表示在当前 JVM 中继续；如果游戏已在子 JVM 中运行，则返回要转发的退出码
      */
     public static int ensureRuntime(String[] args) {
+        return ensureRuntime(new Relauncher.LaunchArguments(args));
+    }
+
+    public static int ensureRuntime(Relauncher.LaunchArguments args) {
         int required = GameEntry.targetJavaVersion();
         int current = JvmVersion.current();
         boolean relaunched = Boolean.parseBoolean(
@@ -79,7 +83,7 @@ public final class Bootstrap {
 
         boolean needNewerJvm = current < required;
         boolean needAgent = ownJar != null && !agentInstalled;
-        if (!needNewerJvm && !needAgent) {
+        if (!needNewerJvm && !needAgent && args.jvmOptions.isEmpty()) {
             BootstrapLog.info("Running on a suitable JVM with the RWML agent already installed.");
             return CONTINUE_IN_PROCESS;
         }
@@ -96,8 +100,7 @@ public final class Bootstrap {
             } else {
                 // 仅缺少 agent，当前 JVM 仍可使用；只需添加 -javaagent 参数并在此 JVM 中重启。
                 javaHome = new File(System.getProperty("java.home", "."));
-                BootstrapLog.info("Restarting on this JVM so the RWML agent is installed before "
-                    + "the game's classes load.");
+                BootstrapLog.info("Restarting on this JVM to apply RWML startup options.");
             }
         } catch (Throwable t) {
             BootstrapLog.warn("Could not prepare Java " + required + ": " + BootstrapLog.describe(t));
@@ -112,7 +115,8 @@ public final class Bootstrap {
             return HotSwapCheck.requireDownload(required, javaHome);
         }
         try {
-            List<String> command = Relauncher.buildCommand(javaHome, ownJar, ownJar != null, args);
+            List<String> command = Relauncher.buildCommand(javaHome, ownJar, ownJar != null,
+                args.gameOptions(), args.jvmOptions);
             int exitCode = Relauncher.run(command);
             if (exitCode != 0) {
                 BootstrapLog.warn("The game exited with code " + exitCode + ".");

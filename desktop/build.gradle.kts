@@ -49,6 +49,8 @@ dependencies {
     implementation(project(":game-adapter"))
     api(libs.asm.framework)
     runtimeOnly(libs.kotlin.stdlib)
+    runtimeOnly(libs.kotlinx.atomicfu)
+    runtimeOnly(libs.kotlinx.datetime)
     implementation(libs.org.ow2.asm.asm3)
     implementation(libs.org.ow2.asm.asm.tree)
     implementation(libs.org.ow2.asm.asm.commons3)
@@ -162,16 +164,4 @@ tasks.withType<Javadoc>().configureEach {
 
 tasks.named<Test>("test") {
     useJUnitPlatform()
-}
-
-tasks.register<Zip>("bundleForCentral") {
-    group = "publishing"
-    dependsOn("check", "publishHostPublicationToLocalStagingRepository")
-    val coordinates = "io/github/rwpp-team/rwml-desktop/$version"
-    from(layout.buildDirectory.dir("central-staging")) {
-        include("$coordinates/**")
-        exclude("**/*.asc.*")
-    }
-    archiveFileName.set("rwml-desktop-$version-central-bundle.zip")
-    destinationDirectory.set(rootProject.layout.buildDirectory)
 }

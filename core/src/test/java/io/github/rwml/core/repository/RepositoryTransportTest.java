@@ -15,6 +15,7 @@ import io.github.rwml.api.repository.TransferListener;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -26,6 +27,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,6 +42,114 @@ class RepositoryTransportTest {
 
     private static final URI INDEX = URI.create("https://registry.example/api/v1/index.json");
     private static final URI ARCHIVE = URI.create("https://registry.example/alpha.jar");
+
+    @Test
+    void stableAndPreviewInstallOnlyTheRequestedChannel(@TempDir Path temporary) throws Exception {
+        var transport = new FakeTransport();
+        var library = new RecordingLibrary();
+        URI previewUrl = URI.create("https://registry.example/alpha-preview.jar");
+        byte[] stable = zip(Map.of("META-INF/extension.properties", "id=io.example.alpha\nversion=2.0.0\n"));
+        byte[] preview = zip(Map.of("META-INF/extension.properties", "id=io.example.alpha\nversion=2.1.0-beta.2\n"));
+        transport.documents.put(ARCHIVE, stable);
+        transport.documents.put(previewUrl, preview);
+        transport.documents.put(INDEX, """
+            {"extensions": [{"id":"io.example.alpha","version":"2.0.0","artifacts":[
+              {"platform":"android","url":"%s","sha256":"%s","size":%d}]}],
+             "previews":[{"id":"io.example.alpha","version":"2.1.0-beta.1"},
+              {"id":"io.example.alpha","version":"2.1.0-beta.2","artifacts":[
+              {"platform":"android","url":"%s","sha256":"%s","size":%d}]}]}
+            """.formatted(ARCHIVE, hex(MessageDigest.getInstance("SHA-256").digest(stable)), stable.length,
+                previewUrl, hex(MessageDigest.getInstance("SHA-256").digest(preview)), preview.length)
+            .getBytes(StandardCharsets.UTF_8));
+        RepositoryClient repository = client(transport, temporary, library);
+
+        assertEquals("2.0.0", repository.install("io.example.alpha", TransferListener.NOOP).version());
+        assertArrayEquals(stable, library.imported);
+        assertThrows(RepositoryException.class, () -> repository.installPreview("io.example.alpha", "2.1.0-beta.1", null));
+        assertEquals(0, transport.requests.getOrDefault(previewUrl, 0));
+        assertEquals("2.1.0-beta.2", repository.installPreview("io.example.alpha", "2.1.0-beta.2", null).version());
+        assertArrayEquals(preview, library.imported);
+        assertEquals("2.0.0", repository.install("io.example.alpha", TransferListener.NOOP).version());
+        assertArrayEquals(stable, library.imported);
+    }
+
+    @Test
+    void splitInstallReusesUnchangedLibrariesAndRetiresOlderComposeParts(@TempDir Path data) throws Exception {
+        var fake = new FakeTransport();
+        var library = new RecordingLibrary();
+        var app = zip(Map.of("META-INF/extension.properties",
+            "id=io.example.alpha\nversion=2.0.0\nmainClass=example.App\n", "classes.dex", "app"));
+        var old = zip(Map.of("androidx/fixture.class", "old", "classes.dex", "old dex"));
+        var updated = zip(Map.of("androidx/fixture.class", "new", "classes.dex", "new dex"));
+        var compose = URI.create("https://registry.example/compose.zip");
+        fake.documents.put(ARCHIVE, app);
+        fake.documents.put(compose, old);
+        fake.documents.put(INDEX, splitIndex(app, compose, "1", old));
+        Path temporary = data.resolve("repository-tmp");
+        client(fake, temporary, library).install("io.example.alpha", TransferListener.NOOP);
+        assertEquals(Map.of("classes.dex", "app", "classes2.dex", "old dex", "androidx/fixture.class", "old"),
+            splitContents(library.imported));
+        assertEquals(1, fake.requests.get(compose));
+
+        client(fake, temporary, library).install("io.example.alpha", TransferListener.NOOP);
+        assertEquals(1, fake.requests.get(compose));
+
+        fake.documents.put(compose, updated);
+        fake.documents.put(INDEX, splitIndex(app, compose, "2", updated));
+        client(fake, temporary, library).install("io.example.alpha", TransferListener.NOOP);
+        assertEquals(Map.of("classes.dex", "app", "classes2.dex", "new dex", "androidx/fixture.class", "new"),
+            splitContents(library.imported));
+        assertEquals(2, fake.requests.get(compose));
+        try (var files = Files.walk(data.resolve("repository-parts"))) {
+            assertEquals(1, files.filter(Files::isRegularFile).count());
+        }
+    }
+
+    @Test
+    void variantSelectionRequiresExactlyOneNativeLibraryForTheSystem() throws Exception {
+        var linux = new io.github.rwml.api.repository.ExtensionPart("skiko", "1", "linux-x64",
+            "https://registry.example/linux.zip", "1".repeat(64), 128);
+        var windows = new io.github.rwml.api.repository.ExtensionPart("skiko", "1", "windows-x64",
+            "https://registry.example/windows.zip", "2".repeat(64), 128);
+        assertEquals(List.of(windows), SplitExtensionArchive.select(List.of(linux, windows), "windows-x64"));
+        assertThrows(RepositoryException.class, () -> SplitExtensionArchive.select(List.of(linux), "linux-arm64"));
+        assertThrows(RepositoryException.class, () -> SplitExtensionArchive.select(List.of(linux, linux), "linux-x64"));
+    }
+
+    private static byte[] splitIndex(byte[] app, URI compose, String version, byte[] bytes) throws Exception {
+        return """
+            {"extensions":[{"id":"io.example.alpha","version":"2.0.0","platforms":["android"],
+              "artifacts":[{"platform":"android","url":"%s","sha256":"%s","size":%d,
+                "parts":[{"name":"compose","version":"%s","url":"%s","sha256":"%s","size":%d}]}]}]}
+            """.formatted(ARCHIVE, hex(MessageDigest.getInstance("SHA-256").digest(app)), app.length,
+                version, compose, hex(MessageDigest.getInstance("SHA-256").digest(bytes)), bytes.length)
+            .getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static byte[] zip(Map<String, String> files) throws IOException {
+        var bytes = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(bytes)) {
+            for (var file : files.entrySet()) {
+                zip.putNextEntry(new ZipEntry(file.getKey()));
+                zip.write(file.getValue().getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+        }
+        return bytes.toByteArray();
+    }
+
+    private static Map<String, String> splitContents(byte[] archive) throws IOException {
+        var contents = new LinkedHashMap<String, String>();
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                if (!entry.getName().startsWith("META-INF/")) {
+                    contents.put(entry.getName(), new String(zip.readAllBytes(), StandardCharsets.UTF_8));
+                }
+            }
+        }
+        return contents;
+    }
 
     @Test
     void transportRejectsInsecureAddressesBeforeOpeningAConnection() {
@@ -129,10 +242,12 @@ class RepositoryTransportTest {
 
     private static final class FakeTransport implements RepositoryTransport {
         final Map<URI, byte[]> documents = new LinkedHashMap<>();
+        final Map<URI, Integer> requests = new LinkedHashMap<>();
         int status = 200;
 
         @Override
         public Response get(URI uri, String accept, int connectMillis, int readMillis) {
+            requests.merge(uri, 1, Integer::sum);
             byte[] body = documents.getOrDefault(uri, new byte[0]);
             return new Response(uri.equals(INDEX) ? status : 200, uri, body.length,
                 new ByteArrayInputStream(body));

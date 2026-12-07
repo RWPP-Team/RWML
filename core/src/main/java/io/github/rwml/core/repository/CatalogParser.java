@@ -23,7 +23,7 @@ import java.util.Map;
  * 把目录 JSON 转换为 {@link Catalog}。
  *
  * <p>读取对未知字段保持宽容：发布者添加展示字段不会让旧客户端失败。关键字段则严格校验，缺少 ID 或版本的条目会被跳过，
- * 因为这类条目既不能比较版本也不能安装。同一 ID 出现多次时保留版本较高的一个。</p>
+ * 因为这类条目既不能比较版本也不能安装。同一 ID 在同一个渠道出现多次时保留版本较高的条目。</p>
  */
 public final class CatalogParser {
 
@@ -52,23 +52,31 @@ public final class CatalogParser {
             ? Json.array(document.get("extensions"))
             : Json.array(document.get("entries"));
 
-        Map<String, CatalogEntry> entries = new LinkedHashMap<>();
+        Map<String, CatalogEntry> stable = new LinkedHashMap<>();
+        Map<String, CatalogEntry> previews = new LinkedHashMap<>();
+        readEntries(raw, source, stable, previews);
+        readEntries(Json.array(document.get("previews")), source, previews, previews);
+        return new Catalog(
+            Json.string(document.get("name"), "RWML extension repository"),
+            source == null ? "" : source.toString(),
+            Json.string(document.get("generatedAt"), ""),
+            new ArrayList<>(stable.values()), new ArrayList<>(previews.values()));
+    }
+
+    private static void readEntries(List<Object> raw, URI source, Map<String, CatalogEntry> channel,
+                                    Map<String, CatalogEntry> previews) {
         int position = 0;
         for (Object element : raw) {
             CatalogEntry entry = entry(Json.object(element), source, position++);
             if (entry == null) {
                 continue;
             }
+            Map<String, CatalogEntry> entries = ExtensionVersion.parse(entry.version()).isPreview() ? previews : channel;
             CatalogEntry previous = entries.get(entry.id());
             if (previous == null || ExtensionVersion.compare(entry.version(), previous.version()) > 0) {
                 entries.put(entry.id(), entry);
             }
         }
-        return new Catalog(
-            Json.string(document.get("name"), "RWML extension repository"),
-            source == null ? "" : source.toString(),
-            Json.string(document.get("generatedAt"), ""),
-            new ArrayList<>(entries.values()));
     }
 
     private static CatalogEntry entry(Map<String, Object> object, URI source, int position) {
@@ -125,13 +133,21 @@ public final class CatalogParser {
         if (platform.isEmpty()) {
             platform = Json.string(object.get("target"), "").trim();
         }
+        List<io.github.rwml.api.repository.ExtensionPart> parts = new ArrayList<>();
+        for (Object value : Json.array(object.get("parts"))) {
+            var part = Json.object(value);
+            parts.add(new io.github.rwml.api.repository.ExtensionPart(
+                Json.string(part.get("name"), ""), Json.string(part.get("version"), ""),
+                Json.string(part.get("target"), ""), resolve(source, Json.string(part.get("url"), "")),
+                Json.string(part.get("sha256"), ""), Json.integer(part.get("size"), 0L)));
+        }
         return new ExtensionArtifact(
             Json.string(object.get("id"), entryId),
             platform,
             resolve(source, url),
             sha256,
             Json.integer(object.get("size"), 0L),
-            Json.string(object.get("version"), ""));
+            Json.string(object.get("version"), ""), parts);
     }
 
     /** 相对地址按目录地址解析，使同一份 JSON 可以托管在任意预览域名下。 */

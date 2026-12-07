@@ -49,14 +49,14 @@ import java.util.jar.JarOutputStream;
  */
 final class StubDex {
 
-    /** 传给 dx 的 JAR 名称；文件位于输出目录中，并会在之后立即删除。 */
+    /** 传给 D8 的 JAR 名称；文件位于输出目录中，并会在之后立即删除。 */
     private static final String INPUT_FILE = "stub.jar";
 
     private static final int ACC_FINAL = 0x0010;
 
     private static final int ACC_ANNOTATION = 0x2000;
 
-    /** dx 接受的版本，也是所有替身采用的版本；详见 {@link Dexer}。 */
+    /** 运行时替身使用的类文件版本。 */
     private static final int STUB_VERSION = Opcodes.V1_7;
 
     private StubDex() {

@@ -78,6 +78,23 @@ class CatalogParserTest {
     }
 
     @Test
+    void olderCatalogsOfferPreviewOnlyExtensionsWithoutTreatingThemAsStable() throws Exception {
+        Catalog catalog = CatalogParser.parse("""
+            {"extensions": [
+              {"id": "rwpp", "version": "2.0.0-beta02"},
+              {"id": "other", "version": "1.5"},
+              {"id": "other", "version": "2.0-rc1"}
+            ]}
+            """, SOURCE);
+
+        assertNull(catalog.find("rwpp"));
+        assertEquals("2.0.0-beta02", catalog.findPreview("rwpp").version());
+        assertEquals("1.5", catalog.find("other").version());
+        assertEquals("2.0-rc1", catalog.findPreview("other").version());
+        assertEquals(2, catalog.browseEntries().size());
+    }
+
+    @Test
     void skipsEntriesWithoutIdOrVersion() throws Exception {
         Catalog catalog = CatalogParser.parse("""
             {"extensions": [

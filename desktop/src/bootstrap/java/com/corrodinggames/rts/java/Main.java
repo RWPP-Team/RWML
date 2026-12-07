@@ -8,6 +8,7 @@
 package com.corrodinggames.rts.java;
 
 import io.github.rwml.bootstrap.Bootstrap;
+import io.github.rwml.bootstrap.Relauncher;
 
 /**
  * 由 RWML 接管的游戏入口。
@@ -29,9 +30,10 @@ import io.github.rwml.bootstrap.Bootstrap;
 public class Main {
 
     public static void main(String[] args) {
+        Relauncher.LaunchArguments launch = new Relauncher.LaunchArguments(args);
         int exitCode;
         try {
-            exitCode = Bootstrap.ensureRuntime(args);
+            exitCode = Bootstrap.ensureRuntime(launch);
         } catch (Throwable t) {
             // 不能让启动器本身成为游戏无法启动的原因。
             BootstrapLogHolder.error(t);
@@ -46,7 +48,7 @@ public class Main {
             return;
         }
 
-        int gameExitCode = Bootstrap.startGame(args);
+        int gameExitCode = Bootstrap.startGame(launch.gameOptions());
         if (gameExitCode != 0) {
             System.exit(gameExitCode);
         }

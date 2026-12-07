@@ -39,6 +39,7 @@ public final class Relauncher {
 
     /** 转换器启动后由 {@code RwmlAgent.premain} 设置。 */
     public static final String AGENT_INSTALLED_PROPERTY = "rwml.agent.installed";
+    public static final String LAUNCHER_SETTINGS_APPLIED = "rwml.launcher.jvmSettingsApplied";
 
     private Relauncher() {
     }
@@ -71,6 +72,11 @@ public final class Relauncher {
      * @param args     游戏自身参数，按原样转发
      */
     public static List<String> buildCommand(File javaHome, File ownJar, boolean addAgent, String[] args) {
+        return buildCommand(javaHome, ownJar, addAgent, args, java.util.Collections.emptyList());
+    }
+
+    public static List<String> buildCommand(File javaHome, File ownJar, boolean addAgent, String[] args,
+                                     List<String> requestedJvmOptions) {
         List<String> command = new ArrayList<>();
         File java = Archives.javaExecutable(javaHome);
         command.add(java != null
@@ -84,6 +90,8 @@ public final class Relauncher {
                 BootstrapLog.debug("Not forwarding JVM argument: " + argument);
             }
         }
+        // Options passed after the game entry point (for example by Steam) override inherited defaults.
+        command.addAll(requestedJvmOptions);
 
         if (addAgent && ownJar != null) {
             command.add("-javaagent:" + ownJar.getAbsolutePath());
@@ -96,6 +104,31 @@ public final class Relauncher {
             command.add(argument);
         }
         return command;
+    }
+
+    /** Separates JVM overrides from the arguments intended for the original game. */
+    public static final class LaunchArguments {
+        final List<String> jvmOptions = new ArrayList<>();
+        private final String[] gameOptions;
+
+        public LaunchArguments(String[] args) {
+            List<String> game = new ArrayList<>();
+            for (String arg : args) {
+                String lower = arg.toLowerCase(Locale.ROOT);
+                if (lower.startsWith("-xmx") || lower.startsWith("-xms") || lower.startsWith("-xss")) {
+                    jvmOptions.add("-X" + lower.substring(2, 4) + arg.substring(4));
+                } else if (arg.startsWith("-XX:") || arg.startsWith("-D") && arg.indexOf('=', 2) > 2
+                    || arg.startsWith("--add-opens=") || arg.startsWith("--add-exports=")
+                    || arg.startsWith("--add-reads=") || arg.startsWith("--enable-native-access=")) {
+                    if (isForwardable(arg, null)) jvmOptions.add(arg);
+                } else {
+                    game.add(arg);
+                }
+            }
+            gameOptions = game.toArray(new String[0]);
+        }
+
+        public String[] gameOptions() { return gameOptions.clone(); }
     }
 
     private static String buildClassPath(File ownJar) {
@@ -132,6 +165,10 @@ public final class Relauncher {
      * @return 子进程的退出码，由调用方转发
      */
     public static int run(List<String> command) throws Exception {
+        return start(command).waitFor();
+    }
+
+    public static Process start(List<String> command) throws java.io.IOException {
         BootstrapLog.info("Launching: " + quote(command));
         ProcessBuilder builder = new ProcessBuilder(command);
         // 控制台由游戏使用：游戏输出必须直接写入真实标准输出，不能经过启动器转发。
@@ -151,7 +188,7 @@ public final class Relauncher {
         } catch (IllegalStateException ignored) {
             // 进程已经在关闭，无需转发退出码。
         }
-        return process.waitFor();
+        return process;
     }
 
     private static List<String> jvmInputArguments() {
@@ -199,7 +236,8 @@ public final class Relauncher {
             return !isOwnAgent(argument, ownJar);
         }
         return !lower.startsWith("-d" + RELAUNCHED_PROPERTY + "=")
-            && !lower.startsWith("-d" + AGENT_INSTALLED_PROPERTY + "=");
+            && !lower.startsWith("-d" + AGENT_INSTALLED_PROPERTY + "=")
+            && !lower.startsWith("-d" + LAUNCHER_SETTINGS_APPLIED.toLowerCase(Locale.ROOT) + "=");
     }
 
     /** @return {@code -javaagent:} 参数是否指向 RWML 自身的 JAR */

@@ -20,11 +20,28 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
 /**
  * 重启时会将启动器的 JVM 参数传递给子进程，因此需要确保被移除的参数正确：转发 {@code -cp} 会破坏类路径；移除第三方 agent 则会悄然改变游戏运行方式。
  */
 class RelauncherTest {
+
+    @Test
+    void promotesSteamJvmOverridesWithoutChangingGameArguments() {
+        String[] game = {"-width", "1024", "-debug", "--rwml-no-launcher"};
+        var launch = new Relauncher.LaunchArguments(new String[]{"-xmx2g", "-width", "1024", "-debug",
+            "-Xms128m", "-XX:+UseG1GC", "-Dexample=value with spaces", "-Drwml.relaunched=true",
+            "--rwml-no-launcher"});
+        var flags = List.of("-Xmx2g", "-Xms128m", "-XX:+UseG1GC", "-Dexample=value with spaces");
+        assertEquals(flags, launch.jvmOptions);
+        assertArrayEquals(game, launch.gameOptions());
+        var command = Relauncher.buildCommand(new File(System.getProperty("java.home")), null, false,
+            launch.gameOptions(), launch.jvmOptions);
+        int main = command.indexOf(GameEntry.MAIN);
+        assertEquals(flags, command.subList(main - 3 - flags.size(), main - 3));
+        assertEquals(List.of(game), command.subList(main + 1, command.size()));
+    }
 
     @Test
     void buildsClassPathFromTheInstalledGameAndItsLibraries(@TempDir Path temp) throws IOException {

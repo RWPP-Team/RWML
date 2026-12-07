@@ -1,6 +1,8 @@
 [versions]
 asm-framework = "0.0.2"
 kotlin = "2.4.20"
+atomicfu = "0.28.0"
+datetime = "0.7.1"
 coroutines = "1.11.0"
 serialization = "1.11.0"
 androidx-lifecycle = "2.10.0"
@@ -11,7 +13,7 @@ org-ow2-asm-asm-commons = "9.10.1"
 ow2-asm-util = "9.10.1"
 tiny-remapper = "0.14.1"
 mapping-io = "0.9.1"
-dalvik-dx = "7.1.0_r7"
+r8 = "9.1.56"
 android-gradle-plugin = "9.0.1"
 android-java-version = "17"
 android-compile-sdk = "36"
@@ -30,8 +32,10 @@ asm-framework = { module = "kim.der.relay-cn:ASM-Framework", version.ref = "asm-
 vineflower = { module = "org.vineflower:vineflower", version.ref = "vineflower" }
 fabricmc-tiny-remapper = { module = "net.fabricmc:tiny-remapper", version.ref = "tiny-remapper" }
 fabricmc-mapping-io = { module = "net.fabricmc:mapping-io", version.ref = "mapping-io" }
-dalvik-dx = { module = "com.jakewharton.android.repackaged:dalvik-dx", version.ref = "dalvik-dx" }
+r8 = { module = "com.android.tools:r8", version.ref = "r8" }
 kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
+kotlinx-atomicfu = { module = "org.jetbrains.kotlinx:atomicfu-jvm", version.ref = "atomicfu" }
+kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime-jvm", version.ref = "datetime" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 androidx-lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel", version.ref = "androidx-lifecycle" }
 androidx-collection = { module = "androidx.collection:collection", version.ref = "androidx-collection" }

@@ -85,6 +85,11 @@ public interface ExtensionRepository {
      */
     InstallReport install(String id, String platform, TransferListener listener) throws IOException;
 
+    /** Installs the explicitly confirmed preview version on this platform. */
+    default InstallReport installPreview(String id, String version, TransferListener listener) throws IOException {
+        throw new RepositoryException("This repository does not support preview installation");
+    }
+
     /** @return 此仓库安装归档时使用的平台，取 {@code jvm} 或 {@code android} */
     String platform();
 }

@@ -96,6 +96,8 @@ git submodule update --init --recursive
 
 桌面与 Android 都使用本次构建从 `work/` 生成的映射。在本机开发扩展时，可用 `./gradlew publishGameLibForIde` 额外生成含源码的本地 Maven 构件。
 
+正式 GitHub Release 会触发 Maven Central 发布任务。该任务把同版的 `rwml-core` 和 `game-lib` 签名后合成一批提交，坐标使用 `io.github.rwpp-team`。仓库使用 `CENTRAL_USERNAME`、`CENTRAL_TOKEN`、`GPG_PRIVATE_KEY` 三个 Secrets，签名密钥有口令时再配置 `GPG_PASSPHRASE`。重跑会查找此前的部署记录并继续查询。迁移前已提交的 1.0.4 会跳过。
+
 安装程序由 `:setup:packageExe` 生成，产物位于 `setup/build/setup/`。
 
 ## 致谢

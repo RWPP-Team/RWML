@@ -85,6 +85,12 @@ public final class ExtensionVersion implements Comparable<ExtensionVersion> {
     /** @return 小写预发布标识；正式版本为空字符串 */
     public String qualifier() { return qualifier; }
 
+    /** Recognizes conventional preview qualifiers in older catalogs without release channels. */
+    public boolean isPreview() {
+        String name = name(qualifier);
+        return QUALIFIERS.contains(name) || name.equals("preview") || name.equals("pre");
+    }
+
     @Override
     public int compareTo(ExtensionVersion other) {
         int size = Math.max(numbers.size(), other.numbers.size());

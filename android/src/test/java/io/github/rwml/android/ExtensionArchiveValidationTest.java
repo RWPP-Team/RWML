@@ -10,6 +10,7 @@ package io.github.rwml.android;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 
 import java.io.IOException;
@@ -23,6 +24,39 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ExtensionArchiveValidationTest {
     @TempDir Path temporary;
+
+    @Test
+    void gameDexAcceptsMethodHandlesEmittedByWrappedMixins() throws Exception {
+        ClassWriter writer = new ClassWriter(0);
+        String owner = "example/WrappedGame";
+        String operation = "kim/der/relaycn/asm/api/annotation/Operation";
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        var original = writer.visitMethod(Opcodes.ACC_STATIC, "original", "()V", null, null);
+        original.visitCode();
+        original.visitInsn(Opcodes.RETURN);
+        original.visitMaxs(0, 0);
+        original.visitEnd();
+        var wrapper = writer.visitMethod(Opcodes.ACC_STATIC, "wrap", "()L" + operation + ";", null, null);
+        wrapper.visitCode();
+        wrapper.visitInvokeDynamicInsn("original", "()L" + operation + ";",
+            new Handle(Opcodes.H_INVOKESTATIC, operation, "bootstrap",
+                "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;"
+                    + "Ljava/lang/invoke/MethodHandle;)Ljava/lang/invoke/CallSite;", false),
+            new Handle(Opcodes.H_INVOKESTATIC, owner, "original", "()V", false));
+        wrapper.visitInsn(Opcodes.ARETURN);
+        wrapper.visitMaxs(1, 0);
+        wrapper.visitEnd();
+        writer.visitEnd();
+
+        Path classes = archive("wrapped.jar", owner + ".class", writer.toByteArray());
+        List<Path> files = Dexer.toDex(classes, temporary.resolve("wrapped-dex"));
+        try {
+            Path dex = archive("wrapped-dex.jar", "classes.dex", Files.readAllBytes(files.get(0)));
+            assertDoesNotThrow(() -> Dexer.validateCarriedDex(dex));
+        } finally {
+            for (Path file : files) Dexer.makeWritable(file);
+        }
+    }
 
     @Test
     void generatedDexIsAcceptedButCorruptionAndMissingPrimaryDexAreRejected() throws Exception {

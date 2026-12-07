@@ -19,15 +19,22 @@ import java.util.List;
  * @param name        目录名称
  * @param source      目录地址，用于诊断
  * @param generatedAt 目录生成时间，ISO 8601 文本；未知时为空字符串
- * @param entries     目录中的扩展
+ * @param entries     目录中的正式版
+ * @param previews    每个扩展的最新预览版
  */
-public record Catalog(String name, String source, String generatedAt, List<CatalogEntry> entries) {
+public record Catalog(String name, String source, String generatedAt, List<CatalogEntry> entries,
+                      List<CatalogEntry> previews) {
+
+    public Catalog(String name, String source, String generatedAt, List<CatalogEntry> entries) {
+        this(name, source, generatedAt, entries, List.of());
+    }
 
     public Catalog {
         name = name == null ? "" : name.trim();
         source = source == null ? "" : source.trim();
         generatedAt = generatedAt == null ? "" : generatedAt.trim();
         entries = Collections.unmodifiableList(new ArrayList<>(entries == null ? List.of() : entries));
+        previews = Collections.unmodifiableList(new ArrayList<>(previews == null ? List.of() : previews));
     }
 
     /** @return 目录中的条目数量 */
@@ -37,6 +44,24 @@ public record Catalog(String name, String source, String generatedAt, List<Catal
 
     /** @return 指定 ID 的条目；不存在时返回 {@code null} */
     public CatalogEntry find(String id) {
+        return find(entries, id);
+    }
+
+    /** @return 指定 ID 的最新预览版；不存在时返回 {@code null} */
+    public CatalogEntry findPreview(String id) {
+        return find(previews, id);
+    }
+
+    /** One entry per extension, including extensions that currently have only a preview. */
+    public List<CatalogEntry> browseEntries() {
+        List<CatalogEntry> result = new ArrayList<>(entries);
+        for (CatalogEntry preview : previews) {
+            if (find(preview.id()) == null) result.add(preview);
+        }
+        return List.copyOf(result);
+    }
+
+    private static CatalogEntry find(List<CatalogEntry> entries, String id) {
         if (id == null || id.isBlank()) {
             return null;
         }
