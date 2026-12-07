@@ -1,8 +1,8 @@
 /*
  * Copyright (c) 2026 RWPP-Team. All rights reserved.
  *
- * Licensed under the RWPP-Team Shield License 1.0.0.
- * Full license text: https://github.com/RWPP-Team/RWML/blob/master/LICENSE.md
+ * Licensed under the Apache 2.0 license.
+ * Full license text: https://github.com/RWPP-Team/RWML/blob/master/LICENSE
  */
 
 package io.github.rwml.core;

@@ -1,3 +1,10 @@
+/*
+ * Copyright (c) 2026 RWPP-Team. All rights reserved.
+ *
+ * Licensed under the Apache 2.0 license.
+ * Full license text: https://github.com/RWPP-Team/RWML/blob/master/LICENSE
+ */
+
 package io.github.rwml.desktop;
 
 import org.junit.jupiter.api.Test;

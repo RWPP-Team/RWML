@@ -1,5 +1,5 @@
 <component name="CopyrightManager">
-  <settings>
+  <settings default="rwpp-polyform">
     <module2copyright>
       <element module="Project Files" copyright="rwpp-polyform" />
     </module2copyright>
